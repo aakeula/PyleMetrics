@@ -1,0 +1,16 @@
+/.venv/
+/build/
+/dist/
+/output/
+/tmp/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pmetrics/
+*.sqlite*
+*.log
+.env*
+*.pdf
+*.xlsx
+*.exe

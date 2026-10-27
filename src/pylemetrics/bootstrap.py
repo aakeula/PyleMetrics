@@ -1,0 +1,40 @@
+import argparse
+import sys
+from importlib.resources import files
+from pathlib import Path
+
+def main():
+    parser = argparse.ArgumentParser(description="PyleMetrics stage 1 preview")
+    parser.add_argument("--spike", type=Path, help="Write synthetic PDF/XLSX packaging samples and exit")
+    parser.add_argument("--smoke", type=Path, help="Capture UI at multiple sizes and exit")
+    args = parser.parse_args()
+    if args.spike:
+        from pylemetrics.infrastructure.exports import export_spike
+        export_spike(args.spike)
+        return 0
+    from PySide6.QtWidgets import QApplication
+    from pylemetrics.presentation.shell import MainWindow
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("PyleMetrics")
+    app.setStyle("Fusion")
+    app.setStyleSheet(files("pylemetrics.resources").joinpath("theme.qss").read_text())
+    window = MainWindow()
+    window.show()
+    if args.smoke:
+        args.smoke.mkdir(parents=True, exist_ok=True)
+        for width, height in ((1440, 900), (1280, 720), (900, 600)):
+            window.resize(width, height)
+            for index, route in enumerate(("start", "overview", "piles", "setup", "protocol", "live", "readings", "analysis", "results", "reports", "equipment", "audit")):
+                window.nav.setCurrentRow(index)
+                app.processEvents()
+                assert window.stack.currentIndex() == index
+                window.grab().save(str(args.smoke / f"{route}-{width}x{height}.png"))
+                if route == "live":
+                    scroll = window.stack.currentWidget()
+                    scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
+                    app.processEvents()
+                    window.grab().save(str(args.smoke / f"{route}-bottom-{width}x{height}.png"))
+                    scroll.verticalScrollBar().setValue(0)
+        window.close()
+        return 0
+    return app.exec()
