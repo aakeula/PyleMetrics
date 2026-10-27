@@ -45,5 +45,5 @@ def export_spike(destination: Path):
         Paragraph(f"Snapshot: {snapshot.identity}. No real project, observed test, criteria assessment or standard conformity is represented.", styles["BodyText"]),
         Spacer(1, 20), table, Spacer(1, 20),
         Paragraph(f"Synthetic gauge mean: {mean:.3f} mm. XLSX cell E12 contains AVERAGE(A12:D12) and an explicit cached result of {mean:.3f}.", styles["BodyText"]),
-        Spacer(1, 20), Paragraph("Development preview 0.1.0 | Page 1 of 1", styles["BodyText"])
+        Spacer(1, 20), Paragraph("Development preview 0.2.0 | Page 1 of 1", styles["BodyText"])
     ])

@@ -11,7 +11,7 @@ output_root.mkdir(exist_ok=True)
 # Each run uses a fresh directory and a working directory outside the source tree.
 # Keep its evidence for visual inspection; stale captures cannot satisfy this run.
 run = Path(tempfile.mkdtemp(prefix='frozen-audit-', dir=output_root))
-for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui')]:
+for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui'), ('--project-smoke', run/'project')]:
     result = subprocess.run([str(exe), flag, str(output)], cwd=run,
                             timeout=45, capture_output=True)
     assert result.returncode == 0, (flag, result.returncode, result.stderr)
@@ -19,5 +19,10 @@ subprocess.run([sys.executable, str(root/'tools/verify_spike.py'), str(run/'spik
 captures = list((run/'ui').glob('*.png'))
 assert len(captures) == 39
 assert all(path.stat().st_size > 1000 for path in captures)
+import json
+result = json.loads((run/'project/result.json').read_text())
+assert result['records'] == 6 and result['reports'] == 2
+assert result['captures'] == 28 and result['preview_pages'] > 0
+assert result['backup_restore'] == 'passed'
 print(f'Evidence: {run}')
 print('Frozen Qt/resources, 12 routes at three sizes, NumPy/PDF/XLSX: PASS')
