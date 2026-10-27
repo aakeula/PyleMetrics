@@ -1,7 +1,12 @@
 import argparse
 import sys
+from multiprocessing import freeze_support
 from importlib.resources import files
 from pathlib import Path
+
+def cli_main():
+    freeze_support()
+    return main()
 
 def main():
     parser = argparse.ArgumentParser(description="PyleMetrics stage 1 preview")
@@ -28,12 +33,14 @@ def main():
                 window.nav.setCurrentRow(index)
                 app.processEvents()
                 assert window.stack.currentIndex() == index
-                window.grab().save(str(args.smoke / f"{route}-{width}x{height}.png"))
+                if not window.grab().save(str(args.smoke / f"{route}-{width}x{height}.png")):
+                    raise OSError("Could not save UI smoke capture")
                 if route == "live":
                     scroll = window.stack.currentWidget()
                     scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
                     app.processEvents()
-                    window.grab().save(str(args.smoke / f"{route}-bottom-{width}x{height}.png"))
+                    if not window.grab().save(str(args.smoke / f"{route}-bottom-{width}x{height}.png")):
+                        raise OSError("Could not save scrolled UI smoke capture")
                     scroll.verticalScrollBar().setValue(0)
         window.close()
         return 0

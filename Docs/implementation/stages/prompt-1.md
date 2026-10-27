@@ -52,3 +52,7 @@ PASS: final PyInstaller rebuild completed from the corrected spec, followed by `
 Final source checks: 7 pytest cases passed; pip check and compileall passed; Excel assertion script passed; staged diff whitespace checked after removing supplied Markdown trailing spaces. The build warning file contains optional/platform imports and NumPy dynamic names; the exercised Qt/numeric/PDF/XLSX paths pass, but unexercised optional providers are not qualified.
 
 Prompt 2: READY for durable project/setup work. No implementation blocker remains for that stage. Clean-machine and distribution qualification remain outstanding. Branch: codex/prompt-1-bootstrap, preserving origin/main initial commit. Commit/push identity and verified remote SHA are reported in the stage handover; no release, merge, visibility change or force push is performed.
+
+## Subsequent completion audit
+
+See [Prompt 1 audit](prompt-1-audit.md) for the follow-up corrections and current verification. Earlier seven-test and unperformed fresh-environment/keyboard statements above describe the original build; the audit supersedes them with current results.

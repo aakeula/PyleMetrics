@@ -3,7 +3,8 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, Q
     QListWidget, QStackedWidget, QScrollArea, QPushButton, QGridLayout,
     QTableWidget, QTableWidgetItem, QHeaderView, QLineEdit)
 from pylemetrics.application.demo import ROUTES, DESCRIPTIONS, SNAPSHOT
-from pylemetrics.presentation.components import status_panel, gauge_field, unavailable, report_actions
+from pylemetrics.presentation.components import (status_panel, gauge_field, unavailable,
+    report_actions, CountdownDisplay, quantity_field)
 from pylemetrics.presentation.plot import SyntheticPlot
 
 class MainWindow(QMainWindow):
@@ -36,6 +37,7 @@ class MainWindow(QMainWindow):
                 for action in ("New project", "Open project", "Recent projects", "Restore backup"):
                     layout.addWidget(unavailable(action))
                 demo = QPushButton("Open synthetic example")
+                demo.setObjectName("openSynthetic")
                 demo.clicked.connect(lambda: self.nav.setCurrentRow(1))
                 layout.addWidget(demo)
             elif route == "Live Test":
@@ -64,14 +66,16 @@ class MainWindow(QMainWindow):
     def live(self, layout):
         layout.addWidget(QLabel("DEMO-P01 / DEMO-T01 | Cycle 1 / Loading | Target 100 kN | Actual 100 kN (synthetic)"))
         row = QHBoxLayout()
-        row.addWidget(status_panel("Next reading - STATIC MOCK", "04:32", True))
-        row.addWidget(status_panel("Stage elapsed - STATIC MOCK", "00:10:28", True))
+        row.addWidget(CountdownDisplay("Next reading", "04:32", "Due 14:15 / Africa/Lagos (illustrative)"))
+        row.addWidget(CountdownDisplay("Stage elapsed", "00:10:28", "Display only; no clock is running"))
         row.addWidget(status_panel("Turnaround", "03:00 illustrative limit; inactive"))
         layout.addLayout(row)
         layout.addWidget(QLabel("No clock is running. Due time and physical transitions are unavailable."))
         gauges = QGridLayout()
+        gauges.addWidget(quantity_field("Actual load", "kN", 100), 0, 0, 1, 2)
+        gauges.addWidget(quantity_field("Pressure", "bar", 20), 0, 2, 1, 2)
         for i, value in enumerate(SNAPSHOT.gauges):
-            gauges.addWidget(gauge_field(i+1, value), i//2, i%2)
+            gauges.addWidget(gauge_field(i+1, value), 1, i)
         layout.addLayout(gauges)
         notes = QLineEdit("Synthetic notes - entry disabled in this stage")
         notes.setReadOnly(True)
@@ -95,3 +99,4 @@ class MainWindow(QMainWindow):
         layout.addWidget(table)
         layout.addWidget(SyntheticPlot(SNAPSHOT.points))
         layout.addWidget(status_panel("Checklist / quality", "Illustrative only: calibration not reviewed; criteria not configured; capture unavailable."))
+        layout.addWidget(status_panel("Stage timeline - static synthetic plan", "Target reached: elapsed 00:00 | Reading checkpoints: 00:00 / 00:05 / 00:15 / 00:30. No events have been recorded."))
