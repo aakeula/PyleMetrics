@@ -2,12 +2,22 @@
 import subprocess
 from pathlib import Path
 import sys
+import tempfile
 
 root = Path(__file__).resolve().parents[1]
 exe = root/'dist/PyleMetrics/PyleMetrics.exe'
-for flag, output in [('--spike', root/'output/frozen-spike'), ('--smoke', root/'output/frozen-ui')]:
-    result = subprocess.run([str(exe), flag, str(output)], timeout=45, capture_output=True)
+output_root = root/'output'
+output_root.mkdir(exist_ok=True)
+# Each run uses a fresh directory and a working directory outside the source tree.
+# Keep its evidence for visual inspection; stale captures cannot satisfy this run.
+run = Path(tempfile.mkdtemp(prefix='frozen-audit-', dir=output_root))
+for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui')]:
+    result = subprocess.run([str(exe), flag, str(output)], cwd=run,
+                            timeout=45, capture_output=True)
     assert result.returncode == 0, (flag, result.returncode, result.stderr)
-subprocess.run([sys.executable, str(root/'tools/verify_spike.py'), str(root/'output/frozen-spike')], check=True)
-assert len(list((root/'output/frozen-ui').glob('*.png'))) == 39
+subprocess.run([sys.executable, str(root/'tools/verify_spike.py'), str(run/'spike')], check=True)
+captures = list((run/'ui').glob('*.png'))
+assert len(captures) == 39
+assert all(path.stat().st_size > 1000 for path in captures)
+print(f'Evidence: {run}')
 print('Frozen Qt/resources, 12 routes at three sizes, NumPy/PDF/XLSX: PASS')

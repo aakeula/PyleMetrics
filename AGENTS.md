@@ -6,6 +6,6 @@ Keep domain and engineering pure. Application may depend on those layers, never 
 
 Use synthetic fixtures only. Do not copy or modify GeoPy.lePRO. Do not add client originals, real projects, credentials, logs or builds to Git. Preserve source precision and lineage; never invent standards approval or acceptance criteria.
 
-Windows commands: `.venv/Scripts/python.exe -m pytest`; `.venv/Scripts/python.exe -m pylemetrics --smoke output/ui`; `./packaging/windows/build.ps1`. Install from requirements.lock, then `pip install --no-deps --no-build-isolation -e .`.
+Windows commands: `.venv/Scripts/python.exe -m pytest`; `.venv/Scripts/python.exe -m pylemetrics --smoke output/ui`; `./packaging/windows/build.ps1`. Install with `pip install --require-hashes -r requirements.lock`, then `pip install --no-deps --no-build-isolation -e .`.
 
 Record performed and unperformed checks per stage. Review the diff, commit task files and push only to confirmed private PyleMetrics remote. Never force push or publish a release by assumption.
