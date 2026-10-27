@@ -1,0 +1,15 @@
+QWidget { font-family: "Segoe UI"; font-size: 14px; color: #152d46; background: #f4f7fa; }
+QLabel { background: transparent; }
+QLabel#title { font-size: 28px; font-weight: 600; }
+QLabel#banner { background: #dcefeb; color: #075f58; padding: 12px; border-radius: 5px; }
+QLabel#clock { font-family: Consolas; font-size: 34px; font-weight: bold; }
+QListWidget { background: #152d46; color: white; border: none; padding: 8px; }
+QListWidget::item { padding: 10px; }
+QListWidget::item:selected { background: #087e82; }
+QPushButton { background: #087e82; color: white; padding: 10px 16px; border-radius: 4px; }
+QPushButton:disabled { background: #d8e0e8; color: #526475; }
+QPushButton:focus, QLineEdit:focus, QDoubleSpinBox:focus { border: 2px solid #087e82; }
+QGroupBox { border: 1px solid #c6d4df; border-radius: 5px; margin-top: 14px; padding: 16px; font-weight: 600; }
+QGroupBox::title { subcontrol-origin: margin; left: 12px; }
+QTableWidget { background: white; gridline-color: #dce4eb; font-family: Consolas; }
+QHeaderView::section { background: #e4ecf3; padding: 7px; }
