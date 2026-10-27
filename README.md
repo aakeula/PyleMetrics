@@ -1,6 +1,8 @@
 # PyleMetrics
 
-Stage 1 development preview: a native offline Windows desktop shell. All displayed test data is synthetic. No live timing, recording, storage, engineering interpretation or standard conformity is implemented. Unimplemented actions are disabled.
+Stage 2 development preview: a native offline Windows desktop workspace with managed local projects, versioned setup, evidence, backup/restore and setup activity PDFs. Live timing, physical readings and engineering interpretation remain unavailable. The Live Test demonstration is clearly synthetic.
+
+[Stage 2 quick start](Docs/user/stage2_quick_start.md) � [Project format](Docs/architecture/project_format.md)
 
 ## Launch on this workstation
 
@@ -42,6 +44,10 @@ The lock contains exact tested Windows runtime, build and test dependencies with
 
 [Planning specification](Docs/Product/PyleMetrics_PRD.md) · [Architecture](Docs/architecture/PyleMetrics_Architecture.md) · [Build prompts](Docs/implementation/PyleMetrics_Codex_Build_Prompts.md) · [Stage verification](Docs/implementation/stages/prompt-1.md)
 
-Generated samples, screenshots and bundles remain in ignored `output/`, `build/`, `dist/`. No installer or clean-machine qualification is claimed. Prompt 2 adds durable projects and setup activity reporting before any timer implementation.
+Generated samples, screenshots and bundles remain in ignored `output/`, `build/`, `dist/`. No installer or clean-machine qualification is claimed. Prompt 3 adds protocol/state-machine planning; live timing/capture remains deferred.
 
 [Prompt 1 completion audit](Docs/implementation/stages/prompt-1-audit.md) records the corrections, fresh-environment and keyboard checks, and remaining qualification limits.
+
+Stage 2 diagnostic (choose a NEW output directory): `.venv/Scripts/python.exe -m pylemetrics --project-smoke output/my-stage2-check`. It creates only labelled synthetic fixtures, captures all six setup forms and the native PDF preview, and verifies report preservation plus backup/restore. Frozen checks also run this diagnostic in a fresh evidence directory.
+
+[Stage 2 verification](Docs/implementation/stages/prompt-2.md) records performed and unperformed checks.

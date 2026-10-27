@@ -3,11 +3,11 @@ from PyInstaller.utils.hooks import collect_data_files, copy_metadata
 from pathlib import Path
 root = Path(SPECPATH).resolve().parents[1]
 notices = [(str(root / 'THIRD_PARTY_NOTICES.md'), '.')]
-for distribution in ('PySide6_Essentials', 'shiboken6', 'numpy', 'xlsxwriter',
+for distribution in ('PySide6_Essentials', 'PySide6_Pdf', 'tzdata', 'shiboken6', 'numpy', 'xlsxwriter',
                      'reportlab', 'pillow', 'charset-normalizer'):
     notices += copy_metadata(distribution)
 a = Analysis([str(root / 'packaging/windows/entry.py')], pathex=[str(root / 'src')],
-    datas=collect_data_files('pylemetrics') + notices, hiddenimports=["pylemetrics.resources"],
+    datas=collect_data_files('pylemetrics') + collect_data_files('tzdata') + notices, hiddenimports=["pylemetrics.resources"],
     excludes=['PySide6.QtWebEngineCore', 'PySide6.QtWebEngineWidgets'])
 # This Python runtime ships a suffixed ICU build incompatible with Qt's
 # Windows ICU ABI. Windows 11 supplies the unsuffixed system ICU functions.

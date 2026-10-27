@@ -9,9 +9,10 @@ def cli_main():
     return main()
 
 def main():
-    parser = argparse.ArgumentParser(description="PyleMetrics stage 1 preview")
+    parser = argparse.ArgumentParser(description="PyleMetrics stage 2 development preview")
     parser.add_argument("--spike", type=Path, help="Write synthetic PDF/XLSX packaging samples and exit")
     parser.add_argument("--smoke", type=Path, help="Capture UI at multiple sizes and exit")
+    parser.add_argument("--project-smoke", type=Path, help="Create a NEW synthetic project diagnostic directory, verify setup/report/backup and exit")
     args = parser.parse_args()
     if args.spike:
         from pylemetrics.infrastructure.exports import export_spike
@@ -23,8 +24,20 @@ def main():
     app.setApplicationName("PyleMetrics")
     app.setStyle("Fusion")
     app.setStyleSheet(files("pylemetrics.resources").joinpath("theme.qss").read_text())
-    window = MainWindow()
+    import os
+    from pylemetrics.application.projects import ProjectService
+    from pylemetrics.infrastructure.project_store import ProjectBackend
+    from pylemetrics.infrastructure.setup_pdf import render_setup_pdf
+    settings = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PyleMetrics" / "recent.json"
+    if args.project_smoke:
+        settings = args.project_smoke.resolve().parent / "stage2-smoke-recent.json"
+    service = ProjectService(ProjectBackend(settings), render_setup_pdf)
+    window = MainWindow(service)
     window.show()
+    if args.project_smoke:
+        from pylemetrics.presentation.smoke import project_smoke
+        project_smoke(app, window, service, args.project_smoke)
+        return 0
     if args.smoke:
         args.smoke.mkdir(parents=True, exist_ok=True)
         for width, height in ((1440, 900), (1280, 720), (900, 600)):

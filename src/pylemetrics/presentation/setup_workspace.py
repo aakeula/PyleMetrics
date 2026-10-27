@@ -1,0 +1,296 @@
+"""Native setup forms. All persistence/report work goes through application service."""
+from datetime import datetime, timezone
+from PySide6.QtCore import Qt, QUrl, QDateTime, QTimeZone
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QFormLayout,QLineEdit,
+    QComboBox,QPushButton,QLabel,QTabWidget,QSpinBox,QTableWidget,QTableWidgetItem,
+    QMessageBox,QFileDialog,QDialog,QHeaderView,QDateTimeEdit,QCheckBox)
+from pylemetrics.application.projects import ProjectService
+
+FIELDS = {
+ "project": (("name","Project name"),("code","Project code"),("location","Site / location"),("client","Client"),("team","Responsible team"),("timezone","IANA timezone")),
+ "pile": (("name","Pile identifier"),("diameter_mm","Diameter (mm)"),("length_m","Length (m)"),("pile_type","Pile type")),
+ "test": (("name","Test identifier"),("pile_id","Pile"),("swl_kn","SWL / reference load (kN)"),("planned_max_kn","Planned maximum test load (kN)"),("procedure","Adopted procedure / edition (if known)")),
+ "equipment": (("name","Equipment identifier"),("equipment_type","Equipment type"),("serial","Serial number"),("capacity_kn","Capacity (kN), optional"),("inspection","Inspection / calibration reference")),
+ "calibration": (("name","Calibration reference"),("equipment_id","Equipment"),("direction","Calibration direction"),("pressure_unit","Pressure unit"),("coefficient","Coefficient (output units per input unit)"),("offset","Offset (output units)"),("range_min","Valid input minimum"),("range_max","Valid input maximum"),("date","Calibration date / validity")),
+ "gauges": (("name","Gauge arrangement identifier"),("test_id","Test"),("convention","Reading convention"),("positive_direction","Positive movement direction")),
+}
+CHOICES = {"direction": [("Pressure to load","pressure_to_load"),("Load to pressure","load_to_pressure")],
+           "pressure_unit": [(v,v) for v in ("bar","MPa","kPa")],
+           "convention": [("Absolute instrument readings","absolute"),("Already zero-referenced movement","zero_referenced")],
+           "positive_direction": [("Downward","down"),("Upward","up")]}
+
+class RecordForm(QWidget):
+    def __init__(self,kind,service,on_saved):
+        super().__init__()
+        self.kind,self.service,self.on_saved=kind,service,on_saved
+        self.current=None
+        self.controls={}
+        layout=QVBoxLayout(self)
+        self.selector=QComboBox()
+        self.selector.setAccessibleName(f"Select {kind} record to edit")
+        self.selector.currentIndexChanged.connect(self.load_selected)
+        layout.addWidget(self.selector)
+        form=QFormLayout()
+        for key,label in FIELDS[kind]:
+            control=QComboBox() if key in CHOICES or key.endswith("_id") else QLineEdit()
+            if key in CHOICES:
+                control.addItem("Select...",None)
+                for title,value in CHOICES[key]: control.addItem(title,value)
+            control.setAccessibleName(label)
+            self.controls[key]=control
+            form.addRow(label,control)
+        self.author=QLineEdit()
+        self.author.setAccessibleName("Operator / author")
+        self.reason=QLineEdit()
+        self.reason.setAccessibleName("Correction reason")
+        self.specify_acquired=QCheckBox("Specify acquisition time; otherwise use save time")
+        self.acquired=QDateTimeEdit(QDateTime.currentDateTimeUtc())
+        self.acquired.setTimeZone(QTimeZone.utc())
+        self.acquired.setDisplayFormat("yyyy-MM-dd HH:mm:ss 'UTC'")
+        self.acquired.setCalendarPopup(True)
+        self.acquired.setEnabled(False)
+        self.specify_acquired.toggled.connect(self.acquired.setEnabled)
+        self.acquired.setAccessibleName("Acquired time in UTC")
+        form.addRow("Operator / author *",self.author)
+        form.addRow("Correction reason (required for revisions)",self.reason)
+        form.addRow(self.specify_acquired)
+        form.addRow("Acquired time (UTC)",self.acquired)
+        layout.addLayout(form)
+        if kind == "test":
+            layout.addWidget(QLabel("Actual applied load: not captured | Interpreted failure load: not evaluated"))
+        if kind == "calibration":
+            self.unit_label=QLabel("Select direction and pressure units. No default coefficient is supplied.")
+            layout.addWidget(self.unit_label)
+            self.controls["direction"].currentIndexChanged.connect(self.update_units)
+            self.controls["pressure_unit"].currentIndexChanged.connect(self.update_units)
+        if kind == "gauges":
+            self.count=QSpinBox();self.count.setRange(1,16);self.count.setValue(4)
+            self.count.setAccessibleName("Gauge channel count")
+            layout.addWidget(QLabel("Channel count (1-16), default four; blank baseline remains missing"))
+            layout.addWidget(self.count)
+            self.channels=QTableWidget(4,3)
+            self.channels.setHorizontalHeaderLabels(["Gauge ID","Resolution (mm)","Baseline (mm), optional"])
+            self.channels.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+            self.channels.setMinimumHeight(190)
+            layout.addWidget(self.channels)
+            self.count.valueChanged.connect(self.resize_channels)
+            self.resize_channels(4)
+        save=QPushButton("Save setup revision")
+        save.clicked.connect(self.save)
+        layout.addWidget(save)
+        self.feedback=QLabel("No changes saved")
+        self.feedback.setWordWrap(True)
+        layout.addWidget(self.feedback)
+        layout.addStretch()
+
+    def update_units(self):
+        direction=self.controls["direction"].currentData()
+        pressure=self.controls["pressure_unit"].currentData()
+        if not direction or not pressure:
+            return
+        a,b=(pressure,"kN") if direction=="pressure_to_load" else ("kN",pressure)
+        self.unit_label.setText(f"Load = coefficient x pressure + offset" if direction=="pressure_to_load" else "Pressure = coefficient x load + offset")
+        self.unit_label.setText(self.unit_label.text()+f" | Input {a}; output {b}. No conversion is applied in Stage 2.")
+
+    def resize_channels(self,count):
+        self.channels.setRowCount(count)
+        for row in range(count):
+            for col in range(3):
+                if self.channels.item(row,col) is None:
+                    self.channels.setItem(row,col,QTableWidgetItem(f"G{row+1}" if col==0 else ""))
+
+    def refresh(self):
+        self.selector.blockSignals(True)
+        self.selector.clear()
+        self.selector.addItem("New record",None)
+        for record in self.service.records(self.kind):
+            self.selector.addItem(f"{record['data']['name']} / v{record['version']}",record)
+        self.selector.blockSignals(False)
+        self.refresh_links()
+        if self.kind == "project" and self.selector.count() > 1:
+            self.selector.setCurrentIndex(1)
+        self.load_selected()
+
+    def refresh_links(self):
+        for key,control in self.controls.items():
+            if key.endswith("_id"):
+                selected=control.currentData()
+                control.clear();control.addItem("Select...",None)
+                target={"pile_id":"pile","test_id":"test","equipment_id":"equipment"}[key]
+                for record in self.service.records(target):
+                    control.addItem(record["data"]["name"],record["id"])
+                control.setCurrentIndex(max(0,control.findData(selected)))
+
+    def load_selected(self):
+        self.current=self.selector.currentData()
+        data=self.current["data"] if self.current else {}
+        for key,control in self.controls.items():
+            value=data.get(key, "Africa/Lagos" if key=="timezone" else "")
+            if isinstance(control,QComboBox):
+                control.setCurrentIndex(max(0,control.findData(value)))
+            else:
+                control.setText(str(value))
+        self.reason.clear();self.specify_acquired.setChecked(False)
+        self.acquired.setDateTime(QDateTime.currentDateTimeUtc())
+        if self.kind=="gauges":
+            channels=data.get("channels",[{} for _ in range(4)])
+            self.count.setValue(len(channels))
+            self.resize_channels(len(channels))
+            for row,channel in enumerate(channels):
+                for col,key in enumerate(("name","resolution_mm","baseline_mm")):
+                    value=channel.get(key,f"G{row+1}" if col==0 else "")
+                    self.channels.item(row,col).setText("" if value is None else str(value))
+        self.feedback.setText("Editing saved record: correction reason required" if self.current else "New record; nothing saved")
+
+    def values(self):
+        data={key:(control.currentData() if isinstance(control,QComboBox) else control.text().strip()) for key,control in self.controls.items()}
+        if self.kind=="test":
+            data.update(actual_load_kn=None,interpreted_failure_kn=None)
+        if self.kind=="calibration":
+            pressure=data["pressure_unit"]
+            a,b=(pressure,"kN") if data["direction"]=="pressure_to_load" else ("kN",pressure)
+            data.update(input_unit=a,output_unit=b)
+        if self.kind=="gauges":
+            data["channels"]=[]
+            for row in range(self.count.value()):
+                values=[self.channels.item(row,col).text().strip() for col in range(3)]
+                data["channels"].append({"name":values[0],"resolution_mm":values[1],"baseline_mm":values[2] or None})
+        return data
+
+    def save(self):
+        try:
+            result=self.service.save(self.kind,self.values(),self.author.text(),
+                self.current["id"] if self.current else None,
+                self.current["version"] if self.current else 0,
+                self.reason.text(),self.acquired.dateTime().toUTC().toString(Qt.DateFormat.ISODateWithMs) if self.specify_acquired.isChecked() else None)
+        except Exception as error:
+            self.feedback.setText("NOT SAVED - entered fields retained: "+str(error))
+            return False
+        self.on_saved(self.kind)
+        for index in range(self.selector.count()):
+            item=self.selector.itemData(index)
+            if item and item["id"]==result["id"]:
+                self.selector.setCurrentIndex(index)
+                break
+        self.feedback.setText(f"Saved revision {result['version']} durably")
+        return True
+
+class SetupWorkspace(QWidget):
+    def __init__(self,service):
+        super().__init__()
+        self.service=service
+        layout=QVBoxLayout(self)
+        title=QLabel("Project setup - durable local records")
+        title.setObjectName("title");layout.addWidget(title)
+        layout.addWidget(QLabel("Save creates an immutable revision and activity. No physical test is running."))
+        self.tabs=QTabWidget()
+        self.forms={kind:RecordForm(kind,service,self.saved) for kind in FIELDS}
+        for kind,form in self.forms.items(): self.tabs.addTab(form,kind.title())
+        layout.addWidget(self.tabs)
+
+    def refresh(self):
+        for form in self.forms.values():form.refresh()
+
+    def saved(self,kind):
+        self.forms[kind].refresh()
+        for other,form in self.forms.items():
+            if other != kind:
+                form.refresh_links()
+
+class PdfPreview(QDialog):
+    def __init__(self,path,parent=None):
+        super().__init__(parent)
+        from PySide6.QtPdf import QPdfDocument
+        from PySide6.QtPdfWidgets import QPdfView
+        self.setWindowTitle("PyleMetrics - setup report preview")
+        self.resize(900,700)
+        layout=QVBoxLayout(self)
+        self.document=QPdfDocument(self)
+        error=self.document.load(path)
+        if error != QPdfDocument.Error.None_:
+            raise ValueError("PDF preview failed: "+str(error))
+        view=QPdfView(self)
+        view.setDocument(self.document)
+        view.setPageMode(QPdfView.PageMode.MultiPage)
+        view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
+        layout.addWidget(view)
+        close=QPushButton("Close preview");close.clicked.connect(self.accept);layout.addWidget(close)
+
+class ReportWorkspace(QWidget):
+    def __init__(self,service):
+        super().__init__()
+        self.service=service
+        layout=QVBoxLayout(self)
+        self.activities=QComboBox();self.activities.setAccessibleName("Persisted activity cutoff")
+        layout.addWidget(QLabel("Generate a report from a saved activity cutoff"));layout.addWidget(self.activities)
+        row=QHBoxLayout()
+        for text,issue in (("Generate draft PDF",False),("Issue new PDF revision",True)):
+            button=QPushButton(text);button.clicked.connect(lambda checked=False,issued=issue:self.generate(issued));row.addWidget(button)
+        layout.addLayout(row)
+        self.register=QTableWidget(0,5)
+        self.register.setHorizontalHeaderLabels(["Created (UTC)","Activity","Revision","Status","Report ID"])
+        self.register.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.register.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.register.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.register.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        layout.addWidget(self.register)
+        actions=QHBoxLayout()
+        for text,callback in (("Preview",self.preview),("Save As",self.save_as),("Open PDF",self.open_file),("Show in folder",self.show_folder)):
+            button=QPushButton(text);button.clicked.connect(callback);actions.addWidget(button)
+        layout.addLayout(actions)
+        self.feedback=QLabel();self.feedback.setWordWrap(True);layout.addWidget(self.feedback)
+        self.rows=[]
+
+    def refresh(self):
+        self.activities.clear()
+        for activity in self.service.activities():
+            self.activities.addItem(f"{activity['seq']} / {activity['kind']} / {activity['entered_at']}",activity["id"])
+        self.rows=self.service.reports()
+        self.register.setRowCount(len(self.rows))
+        for row,record in enumerate(self.rows):
+            for col,key in enumerate(("created_at","activity_id","revision","status","id")):
+                self.register.setItem(row,col,QTableWidgetItem(str(record[key])))
+        if self.rows:self.register.selectRow(0)
+
+    def selected(self):
+        row=self.register.currentRow()
+        if row<0:raise ValueError("Select a report in the register")
+        return self.rows[row]["id"]
+
+    def generate(self,issued=False):
+        if issued and QMessageBox.question(self,"Issue report", "Issue a new immutable PDF revision of the selected saved activity? This is local attribution, not engineering approval.") != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            report_id=self.service.generate_report(self.activities.currentData(),issued)
+            self.refresh()
+            self.feedback.setText("Generated "+report_id+". Saved snapshots and earlier revisions are preserved.")
+        except Exception as error:self.feedback.setText("REPORT NOT GENERATED: "+str(error))
+
+    def preview(self):
+        try:
+            dialog=PdfPreview(self.service.report_path(self.selected()),self)
+            dialog.exec()
+        except Exception as error:self.feedback.setText("PREVIEW FAILED: "+str(error))
+
+    def save_as(self):
+        try:
+            report=self.selected()
+            path,_=QFileDialog.getSaveFileName(self,"Save report copy", "PyleMetrics-setup.pdf", "PDF (*.pdf)")
+            if not path:return
+            self.service.save_report_as(report,path)
+            self.feedback.setText("Saved PDF copy to "+path)
+        except Exception as error:self.feedback.setText("COPY NOT SAVED: "+str(error))
+
+    def open_file(self):
+        try:
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(self.service.report_path(self.selected()))):
+                raise ValueError("No PDF viewer accepted the file")
+        except Exception as error:self.feedback.setText("OPEN FAILED: "+str(error))
+
+    def show_folder(self):
+        try:
+            path=QUrl.fromLocalFile(self.service.report_path(self.selected()))
+            path.setPath(path.path().rsplit("/",1)[0])
+            if not QDesktopServices.openUrl(path):raise ValueError("Could not open report folder")
+        except Exception as error:self.feedback.setText("OPEN FOLDER FAILED: "+str(error))
