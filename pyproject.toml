@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pylemetrics"
-version = "0.2.0"
-description = "Offline pile test desktop workspace - stage 2 development preview"
+version = "0.3.0"
+description = "Offline pile test desktop workspace - stage 3 development preview"
 requires-python = ">=3.12,<3.13"
 dependencies = ["PySide6-Essentials==6.12.0", "PySide6-Pdf==6.12.0.140", "tzdata==2026.5", "numpy==2.5.4", "XlsxWriter==3.3.0", "reportlab==5.1.0"]
 

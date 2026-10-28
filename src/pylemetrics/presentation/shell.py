@@ -7,12 +7,14 @@ from pylemetrics.presentation.components import (status_panel, gauge_field, unav
     report_actions, CountdownDisplay, quantity_field)
 from pylemetrics.presentation.plot import SyntheticPlot
 from pylemetrics.presentation.setup_workspace import SetupWorkspace, ReportWorkspace
+from pylemetrics.presentation.protocol_workspace import ProtocolWorkspace
 
 class MainWindow(QMainWindow):
     def __init__(self, service=None):
         super().__init__()
         self.service = service
         self.setup_workspace = None
+        self.protocol_workspace = None
         self.report_workspace = None
         self.setWindowTitle("PyleMetrics - development preview")
         self.resize(1440, 900)
@@ -183,7 +185,7 @@ class MainWindow(QMainWindow):
             current=self.stack.widget(index)
             if current is not original:
                 self.stack.removeWidget(current);current.deleteLater();self.stack.insertWidget(index,original)
-        self.setup_workspace=None;self.report_workspace=None
+        self.setup_workspace=None;self.report_workspace=None;self.protocol_workspace=None
         self.project_label.setText("No project open | No live test")
         self.setWindowTitle("PyleMetrics - development preview")
         self.statusBar().showMessage("No project open | Synthetic preview available | No timers")
@@ -219,7 +221,8 @@ class MainWindow(QMainWindow):
         self.setup_workspace.refresh()
         self.report_workspace=ReportWorkspace(self.service)
         self.report_workspace.refresh()
-        for index,widget in ((3,self.setup_workspace),(9,self.report_workspace)):
+        self.protocol_workspace=ProtocolWorkspace(self.service)
+        for index,widget in ((3,self.setup_workspace),(4,self.protocol_workspace),(9,self.report_workspace)):
             scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(widget)
             self.replace_page(index,scroll)
         self.refresh_project_pages()
@@ -273,4 +276,5 @@ class MainWindow(QMainWindow):
         if self.service and self.service.path and self.setup_workspace:
             if index in (1,2,10,11):self.refresh_project_pages()
             if index==9:self.report_workspace.refresh()
+            if index==4:self.protocol_workspace.refresh_links()
             self.stack.setCurrentIndex(index)

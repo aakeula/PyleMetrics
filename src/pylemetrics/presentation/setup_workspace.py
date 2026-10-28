@@ -203,7 +203,7 @@ class PdfPreview(QDialog):
         super().__init__(parent)
         from PySide6.QtPdf import QPdfDocument
         from PySide6.QtPdfWidgets import QPdfView
-        self.setWindowTitle("PyleMetrics - setup report preview")
+        self.setWindowTitle("PyleMetrics - report preview")
         self.resize(900,700)
         layout=QVBoxLayout(self)
         self.document=QPdfDocument(self)
@@ -239,6 +239,9 @@ class ReportWorkspace(QWidget):
         for text,callback in (("Preview",self.preview),("Save As",self.save_as),("Open PDF",self.open_file),("Show in folder",self.show_folder)):
             button=QPushButton(text);button.clicked.connect(callback);actions.addWidget(button)
         layout.addLayout(actions)
+        csv_button=QPushButton("Save protocol table as CSV")
+        csv_button.clicked.connect(self.save_table)
+        layout.addWidget(csv_button)
         self.feedback=QLabel();self.feedback.setWordWrap(True);layout.addWidget(self.feedback)
         self.rows=[]
 
@@ -287,6 +290,15 @@ class ReportWorkspace(QWidget):
             if not QDesktopServices.openUrl(QUrl.fromLocalFile(self.service.report_path(self.selected()))):
                 raise ValueError("No PDF viewer accepted the file")
         except Exception as error:self.feedback.setText("OPEN FAILED: "+str(error))
+
+    def save_table(self):
+        try:
+            report=self.selected()
+            path,_=QFileDialog.getSaveFileName(self,"Save protocol table copy","PyleMetrics-protocol.csv","CSV (*.csv)")
+            if not path:return
+            self.service.export_protocol_table(report,path)
+            self.feedback.setText("Saved immutable protocol snapshot table to "+path)
+        except Exception as error:self.feedback.setText("TABLE NOT SAVED: "+str(error))
 
     def show_folder(self):
         try:
