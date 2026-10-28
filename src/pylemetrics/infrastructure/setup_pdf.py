@@ -14,6 +14,9 @@ LABELS = {"swl_kn":"SWL (kN)","planned_max_kn":"Planned maximum test load (kN)",
 
 def render_setup_pdf(serialized):
     snapshot = json.loads(serialized)
+    if snapshot.get('report_type')=='analysis':
+        from pylemetrics.infrastructure.analysis_exports import render_analysis_pdf
+        return render_analysis_pdf(serialized)
     if snapshot.get('report_type')=='historical_import':
         from pylemetrics.infrastructure.import_pdf import render_import_pdf
         return render_import_pdf(serialized)
@@ -40,6 +43,9 @@ def render_setup_pdf(serialized):
     for record in records:
         heading=paragraph(f"{record['kind'].title()}: {record['data']['name']} / revision {record['version']}", styles["Heading2"])
         record_id=paragraph(f"Record ID: {record['id']}")
+        if record['kind']=='analysis':
+            story.extend([heading,record_id,paragraph(f"Immutable analysis / {record['data']['method_version']} / source {record['data']['source']['id']} v{record['data']['source']['version']}. See dedicated analysis report for figures and selected points."),Spacer(1,5*mm)])
+            continue
         if record['kind']=='historical_import':
             # Setup reports cite the import cutoff; the dedicated provider owns its rows.
             source=record['data']['source']

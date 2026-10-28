@@ -12,3 +12,38 @@ def populate(service):
     service.save("calibration",{"name":"SYNTHETIC CAL-01","equipment_id":equipment["id"],"direction":"pressure_to_load","pressure_unit":"bar","input_unit":"bar","output_unit":"kN","coefficient":"2.5","offset":"0","range_min":"0","range_max":"150","date":"Synthetic only; not valid for field use"},author)
     service.save("gauges",{"name":"SYNTHETIC FOUR GAUGES","test_id":test["id"],"convention":"absolute","positive_direction":"down","channels":[{"name":f"SYN-G{i+1}","resolution_mm":"0.001","baseline_mm":None} for i in range(4)]},author)
     return pile
+
+
+def analysis_case(service):
+    """SYNTHETIC two-cycle regression; no source client observations are imported."""
+    from copy import deepcopy
+    from pylemetrics.application.protocols import profile
+    from pylemetrics.application.live import LiveService
+    from pylemetrics.domain.timing import FakeClock
+    from datetime import datetime,timezone
+    populate(service);author='Synthetic analysis reviewer'
+    gauges=service.records('gauges')[0];settings=deepcopy(gauges['data'])
+    for c in settings['channels']:c['baseline_mm']='0'
+    service.save('gauges',settings,author,gauges['id'],gauges['version'],'Synthetic zero baselines')
+    data=profile('Arowojobe',200);data['test_id']=service.records('test')[0]['id']
+    definitions=[(1,'initial','0','0'),(1,'peak','200','.598'),(1,'unloading','100','.31'),(1,'zero_recovery','0','.12'),
+                 (2,'loading','200','.616'),(2,'peak','300','.8'),(2,'unloading','200','.4'),(2,'zero_recovery','0','.17')]
+    stages=[]
+    for cycle,branch,load,mean in definitions:
+        stage=deepcopy(data['stages'][0]);stage.update(cycle=cycle,branch=branch,target_kn=float(load),hold_minutes=1,pattern='checkpoints',intervals_minutes=[1],pattern_note='SYNTHETIC one-minute verification only');stages.append(stage)
+    data.update(name='SYNTHETIC ANALYSIS PROTOCOL',stages=stages,maximum_hold_confirmed=True,confirmed_maximum_minutes=1,
+                confirmed_peak_holds=[dict(cycle=s['cycle'],target_kn=s['target_kn'],hold_minutes=s['hold_minutes']) for s in stages if s['branch']=='peak'],confirmation_note='SYNTHETIC settings confirmed; no field use')
+    protocol=service.save('protocol',data,author);clock=FakeClock(datetime(2026,1,1,23,58,0,tzinfo=timezone.utc));live=LiveService(service,clock)
+    identity=live.start(protocol['id'],gauges['id'],None,author)
+    for index,(cycle,branch,load,mean) in enumerate(definitions,1):
+        live.action('target_reached','SYNTHETIC physical anchor')
+        for n,value in enumerate((('.9' if index==6 else mean),mean)):
+            if n:clock.advance(60)
+            live.capture(dict(raw=[value]*4,actual_load=load,load_unit='kN',acquired_at=clock.stamp().utc.isoformat(),stage=index,slot=n,notes='SYNTHETIC chronological observation'),f'synthetic-s{index}-r{n+1}')
+        if index==len(definitions):live.action('complete','SYNTHETIC completed')
+        elif branch=='peak':
+            live.action('peak_observation_complete','SYNTHETIC peak endpoint');clock.advance(15);live.action('unloading_begun','SYNTHETIC unloading begins')
+        elif branch=='zero_recovery':live.action('inter_cycle_rest','SYNTHETIC rest');live.action('begin_cycle','SYNTHETIC next cycle')
+        else:live.action('load_change_begun','SYNTHETIC physical change')
+        clock.advance(10)
+    return identity
