@@ -11,7 +11,7 @@ output_root.mkdir(exist_ok=True)
 # Each run uses a fresh directory and a working directory outside the source tree.
 # Keep its evidence for visual inspection; stale captures cannot satisfy this run.
 run = Path(tempfile.mkdtemp(prefix='frozen-audit-', dir=output_root))
-for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui'), ('--project-smoke', run/'project')]:
+for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui'), ('--project-smoke', run/'project'), ('--protocol-smoke',run/'protocol')]:
     result = subprocess.run([str(exe), flag, str(output)], cwd=run,
                             timeout=45, capture_output=True)
     assert result.returncode == 0, (flag, result.returncode, result.stderr)
@@ -24,5 +24,15 @@ result = json.loads((run/'project/result.json').read_text())
 assert result['records'] == 6 and result['reports'] == 2
 assert result['captures'] == 28 and result['preview_pages'] > 0
 assert result['backup_restore'] == 'passed'
+protocol=json.loads((run/'protocol/result.json').read_text())
+assert protocol['protocols']==3 and protocol['reports']==1 and protocol['captures']==28
+assert protocol['preview_pages']>0 and protocol['backup_restore']=='passed'
+from pypdf import PdfReader
+assert 'Protocol plan' in PdfReader(run/'protocol/protocol-issued-copy.pdf').pages[0].extract_text()
+import csv
+with (run/'protocol/protocol-issued-table.csv').open(encoding='utf-8-sig',newline='') as stream:
+    rows=list(csv.DictReader(stream))
+assert rows and all(r['status']=='issued' and r['protocol_version']=='1' for r in rows)
 print(f'Evidence: {run}')
 print('Frozen Qt/resources, 12 routes at three sizes, NumPy/PDF/XLSX: PASS')
+print('Frozen versioned protocols, schedule, PDF/CSV, backup/restore: PASS')

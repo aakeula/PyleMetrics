@@ -185,7 +185,7 @@ class ProjectStore:
             for name in ("objects/sha256", "reports", "staging", "backups"):
                 (staging/name).mkdir(parents=True, exist_ok=True)
             atomic_write(staging/"manifest.json", encode({"format":"pylemetrics", "schema_version":SCHEMA_VERSION,
-                         "project_id":str(uuid4()), "created_at":now(), "app_version":"0.2.0"}).encode())
+                         "project_id":str(uuid4()), "created_at":now(), "app_version":"0.3.0"}).encode())
             # Windows rename refuses an existing destination. No existing project is overwritten.
             publish_directory(staging, root)
         except Exception:
@@ -331,10 +331,13 @@ class ProjectStore:
         return path
 
     def export_report(self, report_id, destination):
+        self.export_bytes(self.report_path(report_id).read_bytes(), destination)
+
+    def export_bytes(self, data, destination):
         target = Path(destination).resolve()
         if target.is_relative_to(self.root):
             raise ValueError("Save external copies outside the managed project directory")
-        atomic_write(target, self.report_path(report_id).read_bytes())
+        atomic_write(target, data)
 
     def backup(self, destination, recover=True):
         destination = Path(destination).resolve()

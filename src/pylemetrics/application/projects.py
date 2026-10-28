@@ -17,10 +17,11 @@ class PdfRenderer(Protocol):
     def __call__(self, serialized_snapshot: str) -> bytes: ...
 
 class ProjectService:
-    def __init__(self, backend: ProjectBackend, renderer: PdfRenderer):
+    def __init__(self, backend: ProjectBackend, renderer: PdfRenderer, clock=None):
         self.backend = backend
         self.renderer = renderer
         self.store = None
+        self.clock = clock
 
     @property
     def path(self):
@@ -78,13 +79,19 @@ class ProjectService:
             raise ValueError("Identifier already exists; select the saved record to create a correction revision")
         if kind == "project":
             ZoneInfo(data["timezone"])
-        required_link = {"test":"pile_id", "calibration":"equipment_id", "gauges":"test_id"}.get(kind)
+        required_link = {"test":"pile_id", "calibration":"equipment_id", "gauges":"test_id", "protocol":"test_id"}.get(kind)
         if required_link and not data.get(required_link):
             raise ValueError("Select the related saved setup record")
         for field, target in {"pile_id":"pile", "test_id":"test", "equipment_id":"equipment"}.items():
             if field in data:
                 if not any(row["id"] == data[field] for row in store.records(target)):
                     raise ValueError(f"Select a saved {target} record")
+        if kind == "protocol":
+            test = next(r for r in store.records("test") if r["id"] == data["test_id"])
+            if float(data["reference_swl_kn"]) != float(test["data"]["swl_kn"]):
+                raise ValueError("Starter load scale differs from this test SWL; select the test then reload the starter")
+            if max(float(s["target_kn"]) for s in data["stages"]) > float(test["data"]["planned_max_kn"]):
+                raise ValueError("A protocol target exceeds the saved planned maximum test load; review setup or targets")
         entered = datetime.now(timezone.utc).isoformat()
         acquired = acquired_at or entered
         if aware_timestamp(acquired) > aware_timestamp(entered):
@@ -119,9 +126,62 @@ class ProjectService:
             status="issued" if issue else "draft", activity_json=json.dumps(activity,sort_keys=True,allow_nan=False))
         snapshot = asdict(contract)
         snapshot["activity"] = json.loads(snapshot.pop("activity_json"))
+        if activity["kind"] == "protocol":
+            from pylemetrics.domain.protocol import resolve, WARNING
+            protocol = next(r for r in activity["snapshot"]["records"]
+                            if r["id"] == activity["entity_id"])
+            snapshot.update(report_type="protocol",protocol=protocol,
+                            schedule=resolve(protocol["data"]),warning=WARNING)
         # Renderer receives an immutable serialized snapshot, never a live DB handle.
         text = json.dumps(snapshot, sort_keys=True, allow_nan=False)
         return store.add_report(activity_id, text, self.renderer(text), snapshot["status"])
+
+    def export_protocol_table(self, report_id, destination):
+        import csv
+        import io
+        report = next(r for r in self.reports() if r["id"] == report_id)
+        snapshot = json.loads(report["snapshot"])
+        if snapshot.get("report_type") != "protocol":
+            raise ValueError("Select a protocol report in the register")
+        stream = io.StringIO(newline="")
+        fields = ("report_id","report_revision","status","protocol_id","protocol_version","profile","configuration_json",
+                  "stage","slot","cycle","branch","target_kn","hold_minutes","pattern","entered_intervals",
+                  "stage_elapsed_seconds","elapsed_seconds","wall_time","due_utc","rest_before_seconds")
+        writer=csv.DictWriter(stream,fieldnames=fields);writer.writeheader()
+        protocol=snapshot["protocol"]
+        for row in snapshot["schedule"]:
+            writer.writerow(dict(row,report_id=report_id,report_revision=snapshot["report_revision"],status=snapshot["status"],
+                protocol_id=protocol["id"],protocol_version=protocol["version"],profile=protocol["data"]["profile"],
+                configuration_json=json.dumps(protocol["data"],sort_keys=True)))
+        self.require().export_bytes(stream.getvalue().encode("utf-8-sig"),destination)
+
+    def execution(self, protocol_id, clock, author, execution_id=None):
+        """Stage 3 service API only; live operator controls arrive in Stage 4."""
+        from pylemetrics.application.protocols import Execution
+        clock=clock or self.clock
+        if clock is None:raise ValueError("Execution requires an injected clock")
+        import copy
+        store=self.require()
+        current=next((r for r in store.records("execution") if r["id"]==execution_id),None)
+        if execution_id and current is None: raise ValueError("Unknown execution")
+        if current:
+            data=copy.deepcopy(current["data"])
+            if data["protocol_id"] != protocol_id: raise ValueError("Execution protocol differs")
+        else:
+            protocol=next(r for r in store.records("protocol") if r["id"]==protocol_id)
+            from uuid import uuid4
+            data=dict(name="Execution "+str(uuid4()),protocol_id=protocol_id,protocol_version=protocol["version"],
+                      configuration=copy.deepcopy(protocol["data"]),events=[])
+        identity = {"id":current["id"] if current else None,"version":current["version"] if current else 0}
+        def persist(event):
+            pending=copy.deepcopy(data)
+            pending["events"].append(event)
+            saved=self.save("execution",pending,author,identity["id"],identity["version"],
+                            "Physical event: "+event["kind"] if identity["id"] else "")
+            identity.update(saved);data.update(pending)
+        result=Execution(clock,persist,data["configuration"],protocol_id,data["protocol_version"],data["events"])
+        result.identity=identity
+        return result
 
     def report_path(self, report_id):
         return str(self.require().report_path(report_id))

@@ -2,7 +2,7 @@
 from datetime import datetime
 from math import isfinite
 
-KINDS = ("project", "pile", "test", "equipment", "calibration", "gauges")
+KINDS = ("project", "pile", "test", "equipment", "calibration", "gauges", "protocol", "execution")
 
 def number(value, label, positive=False):
     if isinstance(value, bool):
@@ -26,6 +26,12 @@ def validate(kind, data):
         raise ValueError("Unknown setup record type")
     if not str(data.get("name", "")).strip():
         raise ValueError("Name / identifier is required")
+    if kind == "protocol":
+        from pylemetrics.domain.protocol import validate_protocol
+        validate_protocol(data)
+    if kind == "execution":
+        if not data.get("events") or not data.get("protocol_id") or not data.get("protocol_version"):
+            raise ValueError("Execution requires frozen protocol lineage and immutable events")
     if kind == "project" and not data.get("timezone"):
         raise ValueError("Project timezone is required")
     if kind == "pile":
