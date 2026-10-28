@@ -12,7 +12,7 @@ import zipfile
 import re
 import time
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_ARCHIVE_BYTES = 2 * 1024**3
 
 def now():
@@ -178,6 +178,8 @@ class ProjectStore:
                 db.execute("INSERT INTO schema_migrations VALUES(1,?)", (now(),))
                 db.execute("CREATE INDEX activity_time ON activities(entered_at)")
                 db.execute("INSERT INTO schema_migrations VALUES(2,?)", (now(),))
+                db.execute("CREATE INDEX revision_kind ON revisions(kind,id,version)")
+                db.execute("INSERT INTO schema_migrations VALUES(3,?)", (now(),))
                 db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
                 db.commit()
             finally:
@@ -185,7 +187,7 @@ class ProjectStore:
             for name in ("objects/sha256", "reports", "staging", "backups"):
                 (staging/name).mkdir(parents=True, exist_ok=True)
             atomic_write(staging/"manifest.json", encode({"format":"pylemetrics", "schema_version":SCHEMA_VERSION,
-                         "project_id":str(uuid4()), "created_at":now(), "app_version":"0.3.0"}).encode())
+                         "project_id":str(uuid4()), "created_at":now(), "app_version":"0.4.0"}).encode())
             # Windows rename refuses an existing destination. No existing project is overwritten.
             publish_directory(staging, root)
         except Exception:
@@ -199,6 +201,12 @@ class ProjectStore:
                 self.db.execute("CREATE INDEX IF NOT EXISTS activity_time ON activities(entered_at)")
                 self.db.execute("INSERT INTO schema_migrations VALUES(2,?)", (now(),))
                 self.db.execute("PRAGMA user_version=2")
+            version=2
+        if version==2:
+            with self.db:
+                self.db.execute("CREATE INDEX IF NOT EXISTS revision_kind ON revisions(kind,id,version)")
+                self.db.execute("INSERT INTO schema_migrations VALUES(3,?)",(now(),))
+                self.db.execute("PRAGMA user_version=3")
 
     def close(self):
         if self.db is not None:
@@ -237,6 +245,19 @@ class ProjectStore:
 
     def activities(self):
         return [dict(row, snapshot=json.loads(row["snapshot"])) for row in self.db.execute("SELECT * FROM activities ORDER BY seq DESC")]
+
+    def activity_headers(self):
+        return [dict(row) for row in self.db.execute("SELECT seq,id,kind,entity_id,entity_version,author,acquired_at,entered_at,timezone,reason FROM activities ORDER BY seq DESC")]
+
+    def activity(self,activity_id):
+        row=self.db.execute("SELECT * FROM activities WHERE id=?",(activity_id,)).fetchone()
+        if row is None:raise ValueError("Select a persisted activity")
+        return dict(row,snapshot=json.loads(row["snapshot"]))
+
+    def latest_activity(self,entity_id,version):
+        row=self.db.execute("SELECT id FROM activities WHERE entity_id=? AND entity_version=? ORDER BY seq DESC LIMIT 1",(entity_id,version)).fetchone()
+        if row is None:raise ValueError("No saved activity for this revision")
+        return row[0]
 
     def attachments(self):
         return [dict(row) for row in self.db.execute("SELECT * FROM attachments ORDER BY entered_at")]
@@ -371,6 +392,10 @@ class ProjectStore:
                     raise OSError("Written backup failed CRC verification")
 
 class ProjectBackend:
+    def backup_work(self,root,destination):
+        from pylemetrics.infrastructure.jobs import backup_snapshot
+        return lambda:backup_snapshot(root,destination)
+
     def __init__(self, settings_path):
         self.settings_path = Path(settings_path)
 

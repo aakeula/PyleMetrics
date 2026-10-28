@@ -156,7 +156,7 @@ class ProtocolWorkspace(QWidget):
     def report(self):
         try:
             if not self.current:raise ValueError("Save a protocol first")
-            activity=next(a for a in self.service.activities() if a["entity_id"]==self.current["id"] and a["entity_version"]==self.current["version"])
-            report_id=self.service.generate_report(activity["id"])
-            self.feedback.setText("Generated saved revision PDF "+report_id+". Preview, Save As, issue and CSV table export are in Reports. Unsaved editor changes are excluded.")
+            activity_id=self.service.latest_activity(self.current["id"],self.current["version"])
+            report_id=self.service.begin_report(activity_id)
+            self.feedback.setText(("Protocol report queued: " if self.service.jobs else "Generated saved revision PDF ")+report_id+". Completion/failure appears in the status bar; Preview/Save As/issue/table export are in Reports. Unsaved editor changes are excluded.")
         except Exception as error:self.feedback.setText("REPORT NOT GENERATED: "+str(error))

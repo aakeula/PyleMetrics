@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt,QTimer
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QListWidget, QStackedWidget, QScrollArea, QPushButton, QGridLayout,
     QTableWidget, QTableWidgetItem, QHeaderView, QLineEdit, QFileDialog, QMessageBox, QInputDialog)
@@ -8,6 +8,7 @@ from pylemetrics.presentation.components import (status_panel, gauge_field, unav
 from pylemetrics.presentation.plot import SyntheticPlot
 from pylemetrics.presentation.setup_workspace import SetupWorkspace, ReportWorkspace
 from pylemetrics.presentation.protocol_workspace import ProtocolWorkspace
+from pylemetrics.presentation.live_workspace import LiveWorkspace,ReadingsWorkspace
 
 class MainWindow(QMainWindow):
     def __init__(self, service=None):
@@ -16,6 +17,7 @@ class MainWindow(QMainWindow):
         self.setup_workspace = None
         self.protocol_workspace = None
         self.report_workspace = None
+        self.live_workspace=None;self.readings_workspace=None;self.seen_jobs=set()
         self.setWindowTitle("PyleMetrics - development preview")
         self.resize(1440, 900)
         self.setMinimumSize(800, 540)
@@ -74,7 +76,6 @@ class MainWindow(QMainWindow):
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav.currentRowChanged.connect(self.route_changed)
         self.nav.setCurrentRow(0)
-        self.setCentralWidget(root)
         self.original_pages = [self.stack.widget(i) for i in range(self.stack.count())]
         if service:
             toolbar = self.addToolBar("Project")
@@ -85,6 +86,12 @@ class MainWindow(QMainWindow):
                 toolbar.addAction(name,callback)
             self.project_label = QLabel("No project open | No live test")
             toolbar.addWidget(self.project_label)
+            self.active_banner=QLabel("No active test | No reminders while closed")
+            self.active_banner.setWordWrap(True);self.active_banner.setMaximumHeight(56)
+            central=QWidget();central_layout=QVBoxLayout(central);central_layout.setContentsMargins(8,2,8,0)
+            central_layout.addWidget(self.active_banner);central_layout.addWidget(root,1);self.setCentralWidget(central)
+            self.refresh_timer=QTimer(self);self.refresh_timer.setInterval(250);self.refresh_timer.timeout.connect(self.refresh_live);self.refresh_timer.start()
+        else:self.setCentralWidget(root)
         self.statusBar().showMessage("Africa/Lagos | Synthetic preview | No background jobs | Backup unavailable")
 
     def live(self, layout):
@@ -179,13 +186,18 @@ class MainWindow(QMainWindow):
 
     def close_project(self):
         if not self.service.path:return
-        if QMessageBox.question(self,"Close project","Close project? Unsaved form changes will be discarded; saved revisions are retained.") != QMessageBox.StandardButton.Yes:return
-        self.service.close()
+        active=self.service.live and self.service.live.view().get("active")
+        message=("An attended test is active. Closing records interruption; physical elapsed time continues, reminders stop while closed, and reopening requires recovery acknowledgement. Unsaved entries will be discarded." if active else "Close project? Unsaved form changes will be discarded; saved revisions are retained.")
+        if QMessageBox.question(self,"Close project",message) != QMessageBox.StandardButton.Yes:return
+        try:self.service.close()
+        except Exception as error:self.error(error);return
         for index,original in enumerate(self.original_pages):
             current=self.stack.widget(index)
             if current is not original:
                 self.stack.removeWidget(current);current.deleteLater();self.stack.insertWidget(index,original)
         self.setup_workspace=None;self.report_workspace=None;self.protocol_workspace=None
+        self.live_workspace=None;self.readings_workspace=None
+        self.active_banner.setText("No active test | No reminders while closed")
         self.project_label.setText("No project open | No live test")
         self.setWindowTitle("PyleMetrics - development preview")
         self.statusBar().showMessage("No project open | Synthetic preview available | No timers")
@@ -195,6 +207,10 @@ class MainWindow(QMainWindow):
         path,_=QFileDialog.getSaveFileName(self,"Save new consistent backup","PyleMetrics-backup.zip","Backup (*.zip)")
         if not path:return
         try:
+            if self.service.jobs:
+                self.service.begin_backup(path)
+                self.statusBar().showMessage("Consistent backup queued in background; capture remains available")
+                return
             self.service.backup(path)
             QMessageBox.information(self,"Backup complete","Verified project snapshot saved to "+path)
         except Exception as error:self.error(error)
@@ -206,6 +222,10 @@ class MainWindow(QMainWindow):
         if not destination:return
         if not destination.lower().endswith(".pmetrics"):destination+=".pmetrics"
         try:
+            if self.service.jobs:
+                self.service.begin_restore(source,destination)
+                self.statusBar().showMessage("Restore queued to a safe NEW destination; capture remains available")
+                return
             result=self.service.restore(source,destination)
             QMessageBox.information(self,"Restore complete","Restored to "+result+". Open it after closing any current project.")
         except Exception as error:self.error(error)
@@ -222,7 +242,12 @@ class MainWindow(QMainWindow):
         self.report_workspace=ReportWorkspace(self.service)
         self.report_workspace.refresh()
         self.protocol_workspace=ProtocolWorkspace(self.service)
-        for index,widget in ((3,self.setup_workspace),(4,self.protocol_workspace),(9,self.report_workspace)):
+        pages=[(3,self.setup_workspace),(4,self.protocol_workspace),(9,self.report_workspace)]
+        if self.service.live:
+            if not self.service.live.engine:self.service.live.discover()
+            self.live_workspace=LiveWorkspace(self.service.live);self.readings_workspace=ReadingsWorkspace(self.service.live)
+            pages.extend(((5,self.live_workspace),(6,self.readings_workspace)))
+        for index,widget in pages:
             scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(widget)
             self.replace_page(index,scroll)
         self.refresh_project_pages()
@@ -230,19 +255,20 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(3)
         project=self.service.records("project")
         name=project[0]["data"]["name"] if project else "Project setup incomplete"
+        self.project_name=name
         self.project_label.setText(name+" | No live test")
         self.project_label.setToolTip(self.service.path)
         self.setWindowTitle("PyleMetrics - "+name)
-        self.statusBar().showMessage("Project open for writing | Setup revisions stored locally | No timers")
+        self.statusBar().showMessage("Project open for writing | Durable records | Live capture available for configured tests")
 
     def refresh_project_pages(self):
         for index,title,kinds in ((1,"Project overview",None),(2,"Piles & Tests",("pile","test")),(10,"Equipment & Calibration",("equipment","calibration","gauges")),(11,"Audit & Files",())):
             page=QWidget();layout=QVBoxLayout(page)
             label=QLabel(title);label.setObjectName("title");layout.addWidget(label)
-            layout.addWidget(QLabel("Saved project records | No live test is running"))
+            layout.addWidget(QLabel("Saved project records | Active-test status remains visible in the top banner"))
             records=self.service.records()
             if index==11:
-                lines=[f"Activity {a['seq']}: {a['kind']} / {a['author']} / {a['entered_at']} / {a['reason']}" for a in self.service.activities()]
+                lines=[f"Activity {a['seq']}: {a['kind']} / {a['author']} / {a['entered_at']} / {a['reason']}" for a in self.service.activity_options()]
                 lines += ["Evidence: "+a["name"]+" / SHA256 "+a["sha256"] for a in self.service.attachments()]
                 attach=QPushButton("Attach evidence file");attach.clicked.connect(self.attach_evidence);layout.addWidget(attach)
             else:
@@ -267,9 +293,12 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self,event):
         if self.service and self.service.path:
-            if QMessageBox.question(self,"Exit PyleMetrics","Close project and exit? Unsaved form changes will be discarded.") != QMessageBox.StandardButton.Yes:
+            active=self.service.live and self.service.live.view().get("active")
+            message=("An attended test is active. Exit records interruption; physical elapsed continues, reminders stop while closed, and reopening needs recovery acknowledgement. Unsaved entries will be discarded." if active else "Close project and exit? Unsaved form changes will be discarded.")
+            if QMessageBox.question(self,"Exit PyleMetrics",message) != QMessageBox.StandardButton.Yes:
                 event.ignore();return
-            self.service.close()
+            try:self.service.close()
+            except Exception as error:self.error(error);event.ignore();return
         event.accept()
 
     def route_changed(self,index):
@@ -277,4 +306,20 @@ class MainWindow(QMainWindow):
             if index in (1,2,10,11):self.refresh_project_pages()
             if index==9:self.report_workspace.refresh()
             if index==4:self.protocol_workspace.refresh_links()
+            if index==6 and self.readings_workspace:self.readings_workspace.refresh()
             self.stack.setCurrentIndex(index)
+
+    def refresh_live(self):
+        if not self.service:return
+        if self.service.jobs:
+            for key,result in self.service.jobs.poll().items():
+                if key not in self.seen_jobs:
+                    self.seen_jobs.add(key)
+                    self.statusBar().showMessage("Background job "+result["status"]+": "+str(result.get("error",result.get("result",""))))
+                    if self.report_workspace and self.service.path:self.report_workspace.refresh()
+        if not self.service.path or not self.service.live or not self.live_workspace:return
+        try:
+            self.service.live.pulse();view=self.live_workspace.refresh()
+            self.project_label.setText(self.project_name+(" | Active attended test" if view.get("active") else " | Recovery required" if self.service.live.pending else " | No active test"))
+            self.active_banner.setText(view["banner"]+(" | Stage "+view.get("stage_elapsed","--")+" | Overall "+view.get("overall_elapsed","--")+" | Next "+view.get("countdown","--") if "stage" in view else "")+(" | "+view["next_due"]["status"] if view.get("next_due") else "")+(" | Turnaround OVERRUN" if view.get("turnaround",{} ) and view["turnaround"].get("exceeded") else "")+(" | "+view["uncertainty"] if view.get("uncertainty") else ""))
+        except Exception as error:self.active_banner.setText("Live refresh/save issue: "+str(error)+" | Entered observations are retained")

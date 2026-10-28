@@ -40,6 +40,8 @@ class Event:
     note: str = ""
     slot: int | None = None
     resolved_offsets: tuple[float, ...] | None = None
+    observation: dict | None = None
+    physical_stamp: Stamp | None = None
 
 def elapsed(anchor, current):
     if anchor.session != current.session:
@@ -92,19 +94,19 @@ class PhysicalState:
     def validate(self,event):
         if event.kind not in ("target_reached","load_change_begun","peak_observation_complete","unloading_begun",
                               "reading","missed_reading","additional_reading","pause_reminders","resume_reminders",
-                              "inter_cycle_rest","begin_cycle","complete","interrupt","abort","reconcile"):
+                              "inter_cycle_rest","begin_cycle","complete","interrupt","abort","reconcile","observation","physical_exception"):
             raise ValueError("Unknown physical event")
         if not event.note.strip(): raise ValueError("Operator event note / attribution is required")
         if event.stamp.utc.utcoffset() is None or not is_valid_stamp(event.stamp):
             raise ValueError("Invalid clock stamp")
         if any(e.id==event.id for e in self.events): raise ValueError("Duplicate event ID")
-        if self.state in ("complete","aborted"): raise ValueError("Execution has ended")
+        if self.state in ("complete","aborted") and event.kind!="observation": raise ValueError("Execution has ended")
         if self.events:
             previous=self.events[-1].stamp
             if previous.session==event.stamp.session and event.stamp.monotonic < previous.monotonic:
                 raise ValueError("Monotonic event order reversed")
             _,uncertainty=elapsed(previous,event.stamp)
-            if uncertainty and event.kind not in ("interrupt","reconcile","abort"):
+            if uncertainty and event.kind not in ("interrupt","reconcile","abort","observation","physical_exception"):
                 raise ValueError(uncertainty+"; reconcile explicitly before further events")
         if event.kind=="begin_cycle" and (self.state not in ("ready","inter_cycle_rest") or event.cycle<=self.cycle):
             raise ValueError("Begin a new cycle only from ready or separate inter-cycle rest")
@@ -136,25 +138,28 @@ class PhysicalState:
             self.cycle=event.cycle;self.state="changing_load";self.peak=None;self.unloading=None;self.turnaround_result=None
         elif kind=="target_reached":
             if self.peak:
-                seconds,uncertainty=elapsed(self.peak.stamp,event.stamp)
+                seconds,uncertainty=elapsed(self.peak.physical_stamp or self.peak.stamp,event.physical_stamp or event.stamp)
                 # Reaching the next target is a different physical endpoint from unloading begun.
                 self.turnaround_result.update(next_target_reached_seconds=seconds,
-                    next_target_reached_at=event.stamp.utc.isoformat(),next_target_uncertainty=uncertainty)
+                    next_target_reached_at=(event.physical_stamp or event.stamp).utc.isoformat(),next_target_uncertainty=uncertainty)
             self.peak=None;self.unloading=None
-            self.stage=event.stage;self.anchor=event.stamp;self.state="holding"
+            self.stage=event.stage;self.anchor=event.physical_stamp or event.stamp;self.state="holding"
             self.resolved_offsets=tuple(event.resolved_offsets)
             self.completed=set();self.missed=set()
         elif kind=="peak_observation_complete": self.peak=event;self.state="turnaround"
         elif kind=="load_change_begun": self.state="changing_load"
         elif kind=="unloading_begun":
             self.unloading=event;self.state="unloading"
-            seconds,uncertainty=elapsed(self.peak.stamp,event.stamp)
+            seconds,uncertainty=elapsed(self.peak.physical_stamp or self.peak.stamp,event.physical_stamp or event.stamp)
             self.turnaround_result=dict(seconds=seconds,uncertainty=uncertainty,
                 exceeded=None if uncertainty else seconds>self.maximum,
-                peak_completed_at=self.peak.stamp.utc.isoformat(),unloading_begun_at=event.stamp.utc.isoformat(),
+                peak_completed_at=(self.peak.physical_stamp or self.peak.stamp).utc.isoformat(),unloading_begun_at=(event.physical_stamp or event.stamp).utc.isoformat(),
                 classification="procedural deviation only; no geotechnical interpretation")
         elif kind=="reading": self.completed.add(event.slot)
         elif kind=="missed_reading": self.missed.add(event.slot)
+        elif kind=="observation":
+            if event.observation and event.observation.get("consume_slot"):
+                self.completed.add(event.observation["slot"])
         elif kind=="pause_reminders": self.reminders_paused=True
         elif kind=="resume_reminders": self.reminders_paused=False
         elif kind=="inter_cycle_rest": self.state="inter_cycle_rest";self.peak=None;self.unloading=None

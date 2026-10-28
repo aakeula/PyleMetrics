@@ -95,3 +95,74 @@ def protocol_smoke(app,window,service,destination):
     service.close();window.close()
     (destination/"result.json").write_text(json.dumps(dict(protocols=3,reports=1,preview_pages=pages,
         captures=len(list(images.glob("*.png"))),backup_restore="passed")),encoding="utf-8")
+
+def live_smoke(app,window,service,destination):
+    """Real native callbacks and DB/files with a clearly synthetic accelerated clock."""
+    from copy import deepcopy
+    from pylemetrics.application.synthetic import capture_clock
+    from pylemetrics.application.protocols import profile
+    from PySide6.QtTest import QTest
+    from PySide6.QtCore import Qt,QDateTime
+    import time
+    destination=Path(destination).resolve();destination.mkdir(parents=True,exist_ok=False)
+    service.new(destination/"Synthetic.pmetrics",dict(name="SYNTHETIC STAGE 4 CAPTURE",timezone="Africa/Lagos"),"Synthetic operator")
+    populate(service)
+    gauges=service.records("gauges")[0];data=deepcopy(gauges["data"])
+    for channel in data["channels"]:channel["baseline_mm"]="10"
+    service.save("gauges",data,"Synthetic operator",gauges["id"],1,"Synthetic test-wide baselines")
+    config=profile("Arowojobe");config.update(name="SYNTHETIC SHORT CAPTURE PLAN",profile="Custom synthetic accelerated diagnostic",
+        test_id=service.records("test")[0]["id"],maximum_hold_confirmed=True,confirmed_maximum_minutes=1,
+        confirmation_note="Synthetic short stages for diagnostic only; not a field procedure",basis="Synthetic shortened two-stage diagnostic")
+    config["stages"]=[dict(cycle=1,branch="peak",target_kn=300,hold_minutes=1,pattern="gaps",intervals_minutes=[.1,.9],pattern_note="Synthetic checkpoints only"),
+        dict(cycle=1,branch="zero_recovery",target_kn=0,hold_minutes=1,pattern="gaps",intervals_minutes=[.1,.9],pattern_note="Synthetic shortened recovery")]
+    config["confirmed_peak_holds"]=[dict(cycle=1,target_kn=300,hold_minutes=1)]
+    protocol=service.save("protocol",config,"Synthetic operator")
+    clock=capture_clock();service.clock=clock;service.live.clock=clock
+    window.show_project();live=service.live
+    live.start(protocol["id"],gauges["id"],service.records("calibration")[0]["id"],"Synthetic operator",True,"Synthetic allow excluded gauge with reason")
+    live.action("target_reached","Synthetic actual peak target")
+    widget=window.live_workspace;widget.configure();window.nav.setCurrentRow(5)
+    for field,value in zip(widget.gauges,("10.1","10.2","10.3","10.4")):field.setText(value)
+    widget.slot.setCurrentIndex(widget.slot.findData(0));widget.load.setText("300");widget.notes.setText("SYNTHETIC immediate observation")
+    assert widget.save(),widget.feedback.text()
+    clock.advance(20);widget.new_entry()
+    for field,value in zip(widget.gauges,("10.2","10.3","10.4","10.5")):field.setText(value)
+    widget.slot.setCurrentIndex(widget.slot.findData(1));widget.load.setText("300");widget.notes.setText("SYNTHETIC late observation after midnight")
+    assert widget.save(),widget.feedback.text()
+    live.action("peak_observation_complete","Synthetic actual last peak observation complete")
+    clock.advance(181);live.action("unloading_begun","Synthetic 181-second procedural overrun; not geotechnical failure")
+    clock.advance(9);live.action("target_reached","Synthetic zero load target confirmed separately")
+    clock.advance(10);widget.new_entry()
+    for field,value in zip(widget.gauges,("10.05","10.06","10.07","10.08")):field.setText(value)
+    widget.excluded[3].setChecked(True);widget.exclusion_reason.setText("SYNTHETIC channel fault");widget.load.setText("0");widget.notes.setText("SYNTHETIC recovery with explicit exclusion")
+    assert widget.save(),widget.feedback.text()
+    live.last_pulse=clock.stamp()
+    images=destination/"ui";images.mkdir()
+    for width,height in ((1440,900),(1280,720),(900,600)):
+        window.resize(width,height);app.processEvents();assert window.width()==width and window.height()==height
+        window.nav.setCurrentRow(5);scroll=window.stack.widget(5)
+        for section in ("top","entry","bottom"):
+            if section=="top":scroll.verticalScrollBar().setValue(0)
+            elif section=="entry":scroll.ensureWidgetVisible(widget.capture_group,0,0)
+            else:scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
+            app.processEvents();assert window.grab().save(str(images/f"live-{section}-{width}x{height}.png"))
+        for index,name in ((1,"overview-active-banner"),(6,"readings"),(9,"reports")):
+            window.nav.setCurrentRow(index);app.processEvents()
+            assert window.grab().save(str(images/f"{name}-{width}x{height}.png"))
+    activity=service.activities()[0]["id"];job=service.begin_report(activity,True)
+    deadline=time.monotonic()+20
+    while job not in service.jobs.poll() and time.monotonic()<deadline:app.processEvents();QTest.qWait(10)
+    assert service.jobs.finished[job]["status"]=="saved",service.jobs.finished[job]
+    report=service.jobs.finished[job]["result"]
+    service.save_report_as(report,destination/"capture-issued-copy.pdf")
+    preview=PdfPreview(service.report_path(report),window);preview.show();app.processEvents();QTest.qWait(750)
+    pages=preview.document.pageCount();assert pages>0
+    assert preview.grab().save(str(images/"capture-pdf-preview.png"));preview.close()
+    reading_count=len(live.readings());path=service.path;service.close();service.open(path)
+    clock.session="synthetic-restarted";clock.advance(61);live.discover();live.resume("Synthetic recovery operator","SYNTHETIC physical load unchanged; UTC estimates acknowledged")
+    assert live.view()["uncertainty"] and len(live.readings())==reading_count
+    service.backup(destination/"synthetic-live-backup.zip")
+    service.restore(destination/"synthetic-live-backup.zip",destination/"Restored.pmetrics")
+    service.close();window.close()
+    (destination/"result.json").write_text(json.dumps(dict(readings=reading_count,reports=1,preview_pages=pages,
+        captures=len(list(images.glob("*.png"))),recovery="uncertain anchors preserved",backup_restore="passed",turnaround_seconds=181)),encoding="utf-8")

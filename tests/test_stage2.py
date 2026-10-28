@@ -139,12 +139,12 @@ def test_bad_backup_refused_without_destination(service,tmp_path,mode):
 def test_pre_migration_backup_and_newer_schema_refusal(service):
     path=Path(service.path);service.close()
     db=sqlite3.connect(path/'project.sqlite')
-    db.execute('DROP INDEX activity_time');db.execute('DELETE FROM schema_migrations WHERE version=2')
+    db.execute('DROP INDEX activity_time');db.execute('DROP INDEX revision_kind');db.execute('DELETE FROM schema_migrations WHERE version>=2')
     db.execute('PRAGMA user_version=1');db.commit();db.close()
     manifest=json.loads((path/'manifest.json').read_text());manifest['schema_version']=1
     atomic_write(path/'manifest.json',json.dumps(manifest).encode())
     service.open(path)
-    assert service.store.db.execute('PRAGMA user_version').fetchone()[0]==2
+    assert service.store.db.execute('PRAGMA user_version').fetchone()[0]==3
     assert len(list((path/'backups').glob('pre-migration-*.zip')))==1
     service.close()
     db=sqlite3.connect(path/'project.sqlite');db.execute('PRAGMA user_version=99');db.close()

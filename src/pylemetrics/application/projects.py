@@ -22,6 +22,8 @@ class ProjectService:
         self.renderer = renderer
         self.store = None
         self.clock = clock
+        self.live = None
+        self.jobs = None
 
     @property
     def path(self):
@@ -57,6 +59,10 @@ class ProjectService:
 
     def close(self):
         if self.store:
+            if self.jobs:
+                self.jobs.poll()
+                if self.jobs.busy():raise ValueError("Background report/backup is running; capture remains available. Close after completion.")
+            if self.live:self.live.close()
             self.store.close()
             self.store = None
 
@@ -106,6 +112,10 @@ class ProjectService:
     def activities(self):
         return self.require().activities()
 
+    def activity_options(self):return self.require().activity_headers()
+
+    def latest_activity(self,entity_id,version):return self.require().latest_activity(entity_id,version)
+
     def attachments(self):
         return self.require().attachments()
 
@@ -118,8 +128,12 @@ class ProjectService:
         return self.require().reports()
 
     def generate_report(self, activity_id, issue=False):
+        text=self.prepare_report(activity_id,issue)
+        return self.publish_report(text,self.renderer(text))
+
+    def prepare_report(self, activity_id, issue=False):
         store = self.require()
-        activity = next((a for a in store.activities() if a["id"] == activity_id), None)
+        activity = store.activity(activity_id)
         if activity is None:
             raise ValueError("Select a persisted activity")
         contract = SetupReportSnapshot(**store.report_identity(activity_id),
@@ -132,9 +146,32 @@ class ProjectService:
                             if r["id"] == activity["entity_id"])
             snapshot.update(report_type="protocol",protocol=protocol,
                             schedule=resolve(protocol["data"]),warning=WARNING)
+        if activity["kind"]=="execution":
+            execution=next(r for r in activity["snapshot"]["records"] if r["id"]==activity["entity_id"])
+            snapshot.update(report_type="capture",execution=execution,
+                warning="Captured observations and arithmetic only. Standard conformity, acceptance and failure interpretation not evaluated.")
         # Renderer receives an immutable serialized snapshot, never a live DB handle.
         text = json.dumps(snapshot, sort_keys=True, allow_nan=False)
-        return store.add_report(activity_id, text, self.renderer(text), snapshot["status"])
+        return text
+
+    def publish_report(self,text,data):
+        snapshot=json.loads(text)
+        return self.require().add_report(snapshot["activity"]["id"],text,data,snapshot["status"])
+
+    def begin_report(self,activity_id,issue=False):
+        if not self.jobs:return self.generate_report(activity_id,issue)
+        text=self.prepare_report(activity_id,issue)
+        return self.jobs.submit(lambda:self.renderer(text),lambda data:self.publish_report(text,data))
+
+    def begin_backup(self,destination):
+        if not self.jobs:return self.backup(destination)
+        self.require().recover()
+        work=self.backend.backup_work(self.path,destination)
+        return self.jobs.submit(work)
+
+    def begin_restore(self,archive,destination):
+        if not self.jobs:return self.restore(archive,destination)
+        return self.jobs.submit(lambda:self.backend.restore(archive,destination))
 
     def export_protocol_table(self, report_id, destination):
         import csv
@@ -155,8 +192,8 @@ class ProjectService:
                 configuration_json=json.dumps(protocol["data"],sort_keys=True)))
         self.require().export_bytes(stream.getvalue().encode("utf-8-sig"),destination)
 
-    def execution(self, protocol_id, clock, author, execution_id=None):
-        """Stage 3 service API only; live operator controls arrive in Stage 4."""
+    def execution(self, protocol_id, clock, author, execution_id=None, capture=None):
+        """Open a frozen execution with an injected clock and optional capture setup."""
         from pylemetrics.application.protocols import Execution
         clock=clock or self.clock
         if clock is None:raise ValueError("Execution requires an injected clock")
@@ -172,6 +209,7 @@ class ProjectService:
             from uuid import uuid4
             data=dict(name="Execution "+str(uuid4()),protocol_id=protocol_id,protocol_version=protocol["version"],
                       configuration=copy.deepcopy(protocol["data"]),events=[])
+            if capture:data["configuration"]["capture"]=copy.deepcopy(capture)
         identity = {"id":current["id"] if current else None,"version":current["version"] if current else 0}
         def persist(event):
             pending=copy.deepcopy(data)

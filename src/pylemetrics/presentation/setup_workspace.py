@@ -247,7 +247,7 @@ class ReportWorkspace(QWidget):
 
     def refresh(self):
         self.activities.clear()
-        for activity in self.service.activities():
+        for activity in self.service.activity_options():
             self.activities.addItem(f"{activity['seq']} / {activity['kind']} / {activity['entered_at']}",activity["id"])
         self.rows=self.service.reports()
         self.register.setRowCount(len(self.rows))
@@ -265,6 +265,10 @@ class ReportWorkspace(QWidget):
         if issued and QMessageBox.question(self,"Issue report", "Issue a new immutable PDF revision of the selected saved activity? This is local attribution, not engineering approval.") != QMessageBox.StandardButton.Yes:
             return
         try:
+            if self.service.jobs:
+                job=self.service.begin_report(self.activities.currentData(),issued)
+                self.feedback.setText("Report queued: "+job+". Capture remains available; completion/failure appears in the status bar.")
+                return
             report_id=self.service.generate_report(self.activities.currentData(),issued)
             self.refresh()
             self.feedback.setText("Generated "+report_id+". Saved snapshots and earlier revisions are preserved.")
