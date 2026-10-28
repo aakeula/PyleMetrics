@@ -14,6 +14,9 @@ LABELS = {"swl_kn":"SWL (kN)","planned_max_kn":"Planned maximum test load (kN)",
 
 def render_setup_pdf(serialized):
     snapshot = json.loads(serialized)
+    if snapshot.get('report_type') in ('criteria','assessment'):
+        from pylemetrics.infrastructure.assessment_pdf import render_assessment_pdf
+        return render_assessment_pdf(serialized)
     if snapshot.get('report_type')=='analysis':
         from pylemetrics.infrastructure.analysis_exports import render_analysis_pdf
         return render_analysis_pdf(serialized)
@@ -43,6 +46,9 @@ def render_setup_pdf(serialized):
     for record in records:
         heading=paragraph(f"{record['kind'].title()}: {record['data']['name']} / revision {record['version']}", styles["Heading2"])
         record_id=paragraph(f"Record ID: {record['id']}")
+        if record['kind'] in ('criteria','assessment','assessment_review'):
+            story.extend([heading,record_id,paragraph('Versioned criterion/assessment/review evidence. Use its dedicated activity report for limits, selections, separate outcomes and attributed comments.'),Spacer(1,5*mm)])
+            continue
         if record['kind']=='analysis':
             story.extend([heading,record_id,paragraph(f"Immutable analysis / {record['data']['method_version']} / source {record['data']['source']['id']} v{record['data']['source']['version']}. See dedicated analysis report for figures and selected points."),Spacer(1,5*mm)])
             continue

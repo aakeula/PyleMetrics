@@ -14,7 +14,7 @@ def populate(service):
     return pile
 
 
-def analysis_case(service):
+def analysis_case(service,movements=None,turnaround_seconds=15):
     """SYNTHETIC two-cycle regression; no source client observations are imported."""
     from copy import deepcopy
     from pylemetrics.application.protocols import profile
@@ -37,13 +37,33 @@ def analysis_case(service):
     identity=live.start(protocol['id'],gauges['id'],None,author)
     for index,(cycle,branch,load,mean) in enumerate(definitions,1):
         live.action('target_reached','SYNTHETIC physical anchor')
-        for n,value in enumerate((('.9' if index==6 else mean),mean)):
+        first,last=movements[index-1] if movements else (('.9' if index==6 else mean),mean)
+        for n,value in enumerate((first,last)):
             if n:clock.advance(60)
             live.capture(dict(raw=[value]*4,actual_load=load,load_unit='kN',acquired_at=clock.stamp().utc.isoformat(),stage=index,slot=n,notes='SYNTHETIC chronological observation'),f'synthetic-s{index}-r{n+1}')
         if index==len(definitions):live.action('complete','SYNTHETIC completed')
         elif branch=='peak':
-            live.action('peak_observation_complete','SYNTHETIC peak endpoint');clock.advance(15);live.action('unloading_begun','SYNTHETIC unloading begins')
+            live.action('peak_observation_complete','SYNTHETIC peak endpoint');clock.advance(turnaround_seconds);live.action('unloading_begun','SYNTHETIC unloading begins')
         elif branch=='zero_recovery':live.action('inter_cycle_rest','SYNTHETIC rest');live.action('begin_cycle','SYNTHETIC next cycle')
         else:live.action('load_change_begun','SYNTHETIC physical change')
         clock.advance(10)
     return identity
+
+
+def criteria_case(service):
+    """450 mm / 38.10 mm synthetic arithmetic case; no client originals."""
+    identity=analysis_case(service,[('0','0'),('19','19.38'),('10','8'),('6','5'),('21','22'),('37.5','38.10'),('37','36'),('35.8','35.47')],181)
+    saved=service.analysis.save(identity,dict(direct=True,raw_overlay=True,target_fallback=False,include_incomplete=True),
+                                'SYNTHETIC 450 mm CRITERIA CASE','Synthetic analyst')
+    return saved['id']
+
+
+def criterion_definition(kind='diameter_fraction',**changes):
+    """Only diagnostic fixtures call this; no numeric limit is a product default."""
+    data=dict(name='SYNTHETIC '+kind,type=kind,applicable=True,source='SYNTHETIC project requirement; no real adoption',
+              applicability='SYNTHETIC selected test only',approval='approved',approval_note='SYNTHETIC approval for regression only',
+              group_id='6',peak_group_id='6',operator='<=',limit=None,fraction=None,minimum_points=2,
+              load_tolerance_kn='0',minimum_duration_minutes=None,value_rule='endpoint',path='raw_loading',cycle=None,
+              first_id='synthetic-s6-r1',last_id='synthetic-s6-r2')
+    data.update(changes)
+    return data

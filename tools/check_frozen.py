@@ -13,7 +13,7 @@ output_root.mkdir(exist_ok=True)
 # Each run uses a fresh directory and a working directory outside the source tree.
 # Keep its evidence for visual inspection; stale captures cannot satisfy this run.
 run = Path(tempfile.mkdtemp(prefix='frozen-audit-', dir=output_root))
-for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui'), ('--project-smoke', run/'project'), ('--protocol-smoke',run/'protocol'),('--live-smoke',run/'live'),('--import-smoke',run/'import'),('--analysis-smoke',run/'analysis')]:
+for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui'), ('--project-smoke', run/'project'), ('--protocol-smoke',run/'protocol'),('--live-smoke',run/'live'),('--import-smoke',run/'import'),('--analysis-smoke',run/'analysis'),('--assessment-smoke',run/'assessment')]:
     result = subprocess.run([str(exe), flag, str(output)], cwd=run,
                             timeout=45, capture_output=True)
     assert result.returncode == 0, (flag, result.returncode, result.stderr)
@@ -58,9 +58,18 @@ import zipfile
 with zipfile.ZipFile(run/'analysis/analysis.xlsx') as archive:
     chart=archive.read('xl/charts/chart1.xml').decode()
     assert 'scatterChart' in chart and 'maxMin' in chart and '<c:axPos val="t"' in chart
+assessment=json.loads((run/'assessment/result.json').read_text())
+assert assessment['criteria']==1 and assessment['criterion_revisions']==2 and assessment['assessment_revisions']==2
+assert assessment['reviews']==2 and assessment['reports']==2 and assessment['captures']==16 and assessment['preview_pages']>0
+assert assessment['configured_performance']=='not_evaluated' and assessment['failure_interpretation']=='not_reached'
+assert assessment['ultimate_failure_load_kn'] is None and assessment['stale_state']=='passed' and assessment['backup_restore']=='passed'
+assessment_text=' '.join(p.extract_text() for p in PdfReader(run/'assessment/assessment-issued.pdf').pages)
+assert 'Assessment and review activity' in assessment_text and '38.10' in assessment_text and '45.0' in assessment_text
+assert 'Not independently engineering-validated' in assessment_text and 'Procedural deviation, not geotechnical failure' in assessment_text
 print(f'Evidence: {run}')
 print('Frozen Qt/resources, 12 routes at three sizes, NumPy/PDF/XLSX: PASS')
 print('Frozen versioned protocols, schedule, PDF/CSV, backup/restore: PASS')
 print('Frozen live capture, background PDF, timing deviations and restart/backup recovery: PASS')
 print('Frozen historical import, provenance, exclusions, PDF/XLSX/CSV and no live clocks: PASS')
 print('Frozen chronological analysis, reviewed selections, point navigation, immutable PDF/XLSX/CSV/SVG and stale state: PASS')
+print('Frozen configured criteria, separate outcomes, preserved analyst text, local review/issue, PDF and stale-state recovery: PASS')

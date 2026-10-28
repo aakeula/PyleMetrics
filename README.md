@@ -1,6 +1,6 @@
 # PyleMetrics
 
-Stage 6 development preview: a native offline Windows desktop workspace with managed projects, protocols, live capture, historical CSV/XLSX import and traceable analytical curves. Versioned analysis preserves chronological cycles, reviewed selections and immutable PDF/XLSX/CSV/SVG exports. Engineering interpretation and production field qualification remain deferred. Diagnostics are clearly synthetic.
+Stage 7 development preview: a native offline Windows desktop workspace with managed projects, protocols, live capture, historical import, traceable curves and configured criteria/review. Versioned assessment separates execution, quality, adherence, performance, failure interpretation and local issue; deterministic comments and analyst edits remain distinct. No universal acceptance limits or exact capacity model is supplied. Production field qualification remains deferred. Diagnostics are clearly synthetic.
 
 [Live capture quick start](Docs/user/stage4_quick_start.md) · [Protocol quick start](Docs/user/stage3_quick_start.md) · [Project format](Docs/architecture/project_format.md)
 
@@ -44,7 +44,7 @@ The lock contains exact tested Windows runtime, build and test dependencies with
 
 [Planning specification](Docs/Product/PyleMetrics_PRD.md) · [Architecture](Docs/architecture/PyleMetrics_Architecture.md) · [Build prompts](Docs/implementation/PyleMetrics_Codex_Build_Prompts.md) · [Stage verification](Docs/implementation/stages/prompt-1.md)
 
-Generated samples, screenshots and bundles remain in ignored `output/`, `build/`, `dist/`. No installer or clean-machine qualification is claimed. Historical import and analysis never start live clocks or invent physical events. Prompt 7 adds configured criteria and reviewed interpretation.
+Generated samples, screenshots and bundles remain in ignored `output/`, `build/`, `dist/`. No installer or clean-machine qualification is claimed. Historical import, analysis and assessment never start live clocks or invent physical events. Prompt 8 adds complete printable report templates.
 
 [Prompt 1 completion audit](Docs/implementation/stages/prompt-1-audit.md) records the corrections, fresh-environment and keyboard checks, and remaining qualification limits.
 
@@ -59,3 +59,5 @@ Stage 4 diagnostic (choose a NEW directory): `.venv/Scripts/python.exe -m pyleme
 Stage 5: **Readings > Historical import**. [Import workflow](Docs/user/stage5_imports.md). Diagnostic: `.venv/Scripts/python.exe -m pylemetrics --import-smoke output/my-new-stage5-check`. It exercises synthetic adapters, native validation/import, provenance, excluded CSV/XLSX, PDF preview and backup/restore. Frozen checks include it. [Stage 5 verification](Docs/implementation/stages/prompt-5.md).
 
 Stage 6: **Analysis**. [Analysis workflow and selection policy](Docs/user/stage6_analysis.md). Diagnostic: `.venv/Scripts/python.exe -m pylemetrics --analysis-smoke output/my-new-stage6-check`. It creates a synthetic two-cycle execution, checks the later repeated 200 kN endpoint, reviewed overrides, source-row navigation, immutable exports and stale-state/backup recovery. [Stage 6 verification](Docs/implementation/stages/prompt-6.md).
+
+Stage 7: **Results & Review**. [Criteria/review workflow](Docs/user/stage7_criteria.md) and [method/evidence specification](Docs/engineering/methods/assessment-1.md). Diagnostic: `.venv/Scripts/python.exe -m pylemetrics --assessment-smoke output/my-new-stage7-check`. It proves the labelled synthetic 450 mm / 38.10 mm / 45 mm non-crossing case without automatic acceptance/capacity, preserved analyst text, separate reference classification, local checked/issued records, activity PDFs and stale/backup recovery. [Stage 7 verification](Docs/implementation/stages/prompt-7.md).

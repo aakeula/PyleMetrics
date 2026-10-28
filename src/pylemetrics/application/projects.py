@@ -26,6 +26,7 @@ class ProjectService:
         self.jobs = None
         self.imports = None
         self.analysis = None
+        self.assessments = None
 
     @property
     def path(self):
@@ -160,6 +161,23 @@ class ProjectService:
             analysis=next(r for r in activity['snapshot']['records'] if r['id']==activity['entity_id'])
             snapshot.update(report_type='analysis',analysis=analysis,freshness=self.analysis.freshness(analysis['data']),
                 warning='Traceable observational analysis only. No acceptance or failure interpretation.')
+        if activity['kind']=='criteria':
+            criterion=next(r for r in activity['snapshot']['records'] if r['id']==activity['entity_id'])
+            snapshot.update(report_type='criteria',criterion=criterion)
+        if activity['kind'] in ('assessment','assessment_review'):
+            record=next(r for r in activity['snapshot']['records'] if r['id']==activity['entity_id'])
+            review=record if activity['kind']=='assessment_review' else None
+            if issue and (review is None or review['data']['status']!='issued'):
+                raise ValueError('Issue the reviewed assessment in Results & Review, then generate from its issued review activity')
+            assessment=review['data']['assessment'] if review else record
+            freshness=self.assessments.freshness(assessment['data'])
+            current_review=self.assessments.review_status(assessment['id'],assessment['version'])
+            if issue and current_review!='issued':
+                raise ValueError('Assessment is not currently issued; superseded reviews cannot create a new issued PDF')
+            if issue and freshness['stale']:
+                raise ValueError('Stale assessment cannot create a new issued PDF; existing issued artifacts remain available for Save As')
+            snapshot.update(report_type='assessment',assessment=assessment,review=review,
+                            freshness=freshness,current_review_status=current_review)
         # Renderer receives an immutable serialized snapshot, never a live DB handle.
         text = json.dumps(snapshot, sort_keys=True, allow_nan=False)
         return text
