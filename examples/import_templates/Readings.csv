@@ -1,0 +1,2 @@
+observation_id,date,time,load,pressure,g1,g2,g3,g4,mean,differential,load_unit,pressure_unit,gauge_unit
+SYNTHETIC-DELETE-EXAMPLE,2026-01-02,14:41:00,125,1.25,0.01,0.02,0.03,0.04,,,kN,MPa,mm
