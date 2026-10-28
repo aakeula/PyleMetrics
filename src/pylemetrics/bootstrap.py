@@ -9,11 +9,12 @@ def cli_main():
     return main()
 
 def main():
-    parser = argparse.ArgumentParser(description="PyleMetrics stage 3 development preview")
+    parser = argparse.ArgumentParser(description="PyleMetrics stage 4 development preview")
     parser.add_argument("--spike", type=Path, help="Write synthetic PDF/XLSX packaging samples and exit")
     parser.add_argument("--smoke", type=Path, help="Capture UI at multiple sizes and exit")
     parser.add_argument("--project-smoke", type=Path, help="Create a NEW synthetic project diagnostic directory, verify setup/report/backup and exit")
     parser.add_argument("--protocol-smoke", type=Path, help="Create a NEW synthetic protocol diagnostic directory and exit")
+    parser.add_argument("--live-smoke",type=Path,help="Create a NEW synthetic live-capture diagnostic directory and exit")
     args = parser.parse_args()
     if args.spike:
         from pylemetrics.infrastructure.exports import export_spike
@@ -30,14 +31,26 @@ def main():
     from pylemetrics.infrastructure.project_store import ProjectBackend
     from pylemetrics.infrastructure.setup_pdf import render_setup_pdf
     from pylemetrics.infrastructure.clock import SystemClock
+    from pylemetrics.infrastructure.power import SleepLease
+    from pylemetrics.infrastructure.jobs import Jobs
+    from pylemetrics.application.live import LiveService
     settings = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PyleMetrics" / "recent.json"
     if args.project_smoke:
         settings = args.project_smoke.resolve().parent / "stage2-smoke-recent.json"
     if args.protocol_smoke:
         settings = args.protocol_smoke.resolve().parent / "stage3-smoke-recent.json"
+    if args.live_smoke:settings=args.live_smoke.resolve().parent/"stage4-smoke-recent.json"
     service = ProjectService(ProjectBackend(settings), render_setup_pdf, SystemClock())
+    service.jobs=Jobs()
+    service.live=LiveService(service,service.clock,SleepLease())
+    app.aboutToQuit.connect(service.jobs.close)
+    app.aboutToQuit.connect(service.live.power.release)
     window = MainWindow(service)
     window.show()
+    if args.live_smoke:
+        from pylemetrics.presentation.smoke import live_smoke
+        live_smoke(app,window,service,args.live_smoke)
+        return 0
     if args.protocol_smoke:
         from pylemetrics.presentation.smoke import protocol_smoke
         protocol_smoke(app,window,service,args.protocol_smoke)

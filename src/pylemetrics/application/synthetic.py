@@ -1,4 +1,9 @@
 """Explicit synthetic setup fixture, never used as a real project default."""
+def capture_clock():
+    from datetime import datetime,timezone
+    from pylemetrics.domain.timing import FakeClock
+    return FakeClock(datetime(2026,1,1,23,59,50,tzinfo=timezone.utc))
+
 def populate(service):
     author="Synthetic verification operator"
     pile=service.save("pile",{"name":"SYNTHETIC P01","diameter_mm":"450","length_m":"12","pile_type":"Synthetic bored pile"},author)
