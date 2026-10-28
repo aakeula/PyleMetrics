@@ -1,6 +1,6 @@
 # PyleMetrics
 
-Stage 4 development preview: a native offline Windows desktop workspace with managed projects, versioned protocols, durable manual live capture, anchored clocks, gauge/load arithmetic, recovery and immutable activity PDFs. Reports and consistent backups run in background jobs. Engineering interpretation and production field qualification remain deferred. Diagnostics and the unopened-project demonstration are clearly synthetic.
+Stage 5 development preview: a native offline Windows desktop workspace with managed projects, protocols, live capture and historical CSV/XLSX import with source lineage, discrepancy review, amendments and activity PDFs. Parsing, validation, reports and consistent backups use background jobs. Engineering interpretation and production field qualification remain deferred. Diagnostics are clearly synthetic.
 
 [Live capture quick start](Docs/user/stage4_quick_start.md) · [Protocol quick start](Docs/user/stage3_quick_start.md) · [Project format](Docs/architecture/project_format.md)
 
@@ -44,7 +44,7 @@ The lock contains exact tested Windows runtime, build and test dependencies with
 
 [Planning specification](Docs/Product/PyleMetrics_PRD.md) · [Architecture](Docs/architecture/PyleMetrics_Architecture.md) · [Build prompts](Docs/implementation/PyleMetrics_Codex_Build_Prompts.md) · [Stage verification](Docs/implementation/stages/prompt-1.md)
 
-Generated samples, screenshots and bundles remain in ignored `output/`, `build/`, `dist/`. No installer or clean-machine qualification is claimed. Prompt 5 adds historical import and source discrepancy handling; live capture never imports or invents source observations.
+Generated samples, screenshots and bundles remain in ignored `output/`, `build/`, `dist/`. No installer or clean-machine qualification is claimed. Prompt 6 adds full curves and analytical point selection; historical import never starts live clocks or invents physical events.
 
 [Prompt 1 completion audit](Docs/implementation/stages/prompt-1-audit.md) records the corrections, fresh-environment and keyboard checks, and remaining qualification limits.
 
@@ -55,3 +55,5 @@ Stage 2 diagnostic (choose a NEW output directory): `.venv/Scripts/python.exe -m
 Stage 3 diagnostic (choose a NEW directory): `.venv/Scripts/python.exe -m pylemetrics --protocol-smoke output/my-stage3-check`. It saves three synthetic profile plans, captures the editor and resolved tables at three sizes, previews a protocol PDF, exports a matching CSV snapshot and verifies backup/restore. Frozen checks include this diagnostic. [Stage 3 verification](Docs/implementation/stages/prompt-3.md).
 
 Stage 4 diagnostic (choose a NEW directory): `.venv/Scripts/python.exe -m pylemetrics --live-smoke output/my-stage4-check`. It uses real native save callbacks and SQLite with a labelled synthetic FakeClock, verifies midnight/late/excluded-channel observations, physical turnaround overrun, background report generation, preview and restart/backup recovery. Frozen checks include this diagnostic. [Stage 4 verification and qualification limits](Docs/implementation/stages/prompt-4.md).
+
+Stage 5: **Readings > Historical import**. [Import workflow](Docs/user/stage5_imports.md). Diagnostic: `.venv/Scripts/python.exe -m pylemetrics --import-smoke output/my-new-stage5-check`. It exercises synthetic adapters, native validation/import, provenance, excluded CSV/XLSX, PDF preview and backup/restore. Frozen checks include it. [Stage 5 verification](Docs/implementation/stages/prompt-5.md).

@@ -14,6 +14,9 @@ LABELS = {"swl_kn":"SWL (kN)","planned_max_kn":"Planned maximum test load (kN)",
 
 def render_setup_pdf(serialized):
     snapshot = json.loads(serialized)
+    if snapshot.get('report_type')=='historical_import':
+        from pylemetrics.infrastructure.import_pdf import render_import_pdf
+        return render_import_pdf(serialized)
     if snapshot.get("report_type")=="capture":
         from pylemetrics.infrastructure.capture_pdf import render_capture_pdf
         return render_capture_pdf(serialized)
@@ -37,6 +40,12 @@ def render_setup_pdf(serialized):
     for record in records:
         heading=paragraph(f"{record['kind'].title()}: {record['data']['name']} / revision {record['version']}", styles["Heading2"])
         record_id=paragraph(f"Record ID: {record['id']}")
+        if record['kind']=='historical_import':
+            # Setup reports cite the import cutoff; the dedicated provider owns its rows.
+            source=record['data']['source']
+            story.extend([heading,record_id,paragraph(f"Historical source: {source['name']} / SHA256 {source['sha256']}"),
+                          paragraph(f"{len(record['data']['rows'])} reviewed source rows. Detailed cells, decisions and amendments are in the historical import activity report."),Spacer(1,5*mm)])
+            continue
         rows=[[paragraph("Field"),paragraph("Saved value")]]
         for key,value in record["data"].items():
             if key == "channels":

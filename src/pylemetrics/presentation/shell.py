@@ -1,7 +1,7 @@
 from PySide6.QtCore import Qt,QTimer
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QListWidget, QStackedWidget, QScrollArea, QPushButton, QGridLayout,
-    QTableWidget, QTableWidgetItem, QHeaderView, QLineEdit, QFileDialog, QMessageBox, QInputDialog)
+    QTableWidget, QTableWidgetItem, QHeaderView, QLineEdit, QFileDialog, QMessageBox, QInputDialog,QTabWidget)
 from pylemetrics.application.demo import ROUTES, DESCRIPTIONS, SNAPSHOT
 from pylemetrics.presentation.components import (status_panel, gauge_field, unavailable,
     report_actions, CountdownDisplay, quantity_field)
@@ -9,6 +9,7 @@ from pylemetrics.presentation.plot import SyntheticPlot
 from pylemetrics.presentation.setup_workspace import SetupWorkspace, ReportWorkspace
 from pylemetrics.presentation.protocol_workspace import ProtocolWorkspace
 from pylemetrics.presentation.live_workspace import LiveWorkspace,ReadingsWorkspace
+from pylemetrics.presentation.import_workspace import ImportWorkspace
 
 class MainWindow(QMainWindow):
     def __init__(self, service=None):
@@ -246,7 +247,14 @@ class MainWindow(QMainWindow):
         if self.service.live:
             if not self.service.live.engine:self.service.live.discover()
             self.live_workspace=LiveWorkspace(self.service.live);self.readings_workspace=ReadingsWorkspace(self.service.live)
-            pages.extend(((5,self.live_workspace),(6,self.readings_workspace)))
+            pages.append((5,self.live_workspace))
+            if self.service.imports:
+                tabs=QTabWidget();tabs.addTab(self.readings_workspace,'Captured readings')
+                self.import_workspace=ImportWorkspace(self.service)
+                import_scroll=QScrollArea();import_scroll.setWidgetResizable(True);import_scroll.setWidget(self.import_workspace)
+                tabs.addTab(import_scroll,'Historical import')
+                pages.append((6,tabs))
+            else:pages.append((6,self.readings_workspace))
         for index,widget in pages:
             scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(widget)
             self.replace_page(index,scroll)

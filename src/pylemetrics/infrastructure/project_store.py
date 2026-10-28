@@ -187,7 +187,7 @@ class ProjectStore:
             for name in ("objects/sha256", "reports", "staging", "backups"):
                 (staging/name).mkdir(parents=True, exist_ok=True)
             atomic_write(staging/"manifest.json", encode({"format":"pylemetrics", "schema_version":SCHEMA_VERSION,
-                         "project_id":str(uuid4()), "created_at":now(), "app_version":"0.4.0"}).encode())
+                         "project_id":str(uuid4()), "created_at":now(), "app_version":"0.5.0"}).encode())
             # Windows rename refuses an existing destination. No existing project is overwritten.
             publish_directory(staging, root)
         except Exception:
@@ -245,6 +245,32 @@ class ProjectStore:
 
     def activities(self):
         return [dict(row, snapshot=json.loads(row["snapshot"])) for row in self.db.execute("SELECT * FROM activities ORDER BY seq DESC")]
+
+    def import_batch(self,path,data,author,identity,expected_versions):
+        """Publish immutable evidence before one all-or-nothing import metadata transaction.
+
+        A DB failure can leave an unreferenced hash object, never partial rows/attachments.
+        Retrying the preview is safe; no recovery process silently commits a failed import.
+        """
+        self.recover()
+        with Path(path).open('rb') as stream:source=stream.read(32*1024**2+1)
+        if len(source)>32*1024**2:raise ValueError('Import exceeds 32 MiB')
+        checksum=digest(source)
+        if checksum!=data['source']['sha256']:raise ValueError('Source changed after preview')
+        relative='objects/sha256/'+checksum;target=self.local_path(relative)
+        if not target.exists():atomic_write(target,source)
+        if digest(target.read_bytes())!=checksum:raise ValueError('Managed source checksum mismatch')
+        entered=now();attachment_id=str(uuid4());data=dict(data,attachment_id=attachment_id)
+        zone=data['options']['timezone']
+        with self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            current=[(r['id'],r['version']) for r in self.records('historical_import')]
+            if current!=[tuple(v) for v in expected_versions]:raise ValueError('Historical records changed; validate duplicates again')
+            if self.db.execute('SELECT 1 FROM revisions WHERE id=?',(identity,)).fetchone():raise ValueError('Import already saved')
+            self.db.execute('INSERT INTO attachments VALUES(?,?,?,?,?,?)',(attachment_id,data['source']['name'],checksum,relative,author,entered))
+            self.db.execute('INSERT INTO revisions VALUES(?,?,?,?,?,?,?,?,?)',(identity,1,'historical_import',encode(data),author,'Reviewed historical import',entered,entered,zone))
+            activity_id=self._activity('historical_import',identity,1,author,'Historical ingestion timestamp; observation times remain separate',entered,entered,zone)
+        return dict(id=identity,version=1,activity_id=activity_id)
 
     def activity_headers(self):
         return [dict(row) for row in self.db.execute("SELECT seq,id,kind,entity_id,entity_version,author,acquired_at,entered_at,timezone,reason FROM activities ORDER BY seq DESC")]
