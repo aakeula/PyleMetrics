@@ -9,13 +9,14 @@ def cli_main():
     return main()
 
 def main():
-    parser = argparse.ArgumentParser(description="PyleMetrics stage 5 development preview")
+    parser = argparse.ArgumentParser(description="PyleMetrics stage 6 development preview")
     parser.add_argument("--spike", type=Path, help="Write synthetic PDF/XLSX packaging samples and exit")
     parser.add_argument("--smoke", type=Path, help="Capture UI at multiple sizes and exit")
     parser.add_argument("--project-smoke", type=Path, help="Create a NEW synthetic project diagnostic directory, verify setup/report/backup and exit")
     parser.add_argument("--protocol-smoke", type=Path, help="Create a NEW synthetic protocol diagnostic directory and exit")
     parser.add_argument("--live-smoke",type=Path,help="Create a NEW synthetic live-capture diagnostic directory and exit")
     parser.add_argument('--import-smoke',type=Path,help='Create a NEW synthetic historical-import diagnostic directory and exit')
+    parser.add_argument('--analysis-smoke',type=Path,help='Create a NEW synthetic analysis diagnostic directory and exit')
     args = parser.parse_args()
     if args.spike:
         from pylemetrics.infrastructure.exports import export_spike
@@ -37,6 +38,8 @@ def main():
     from pylemetrics.application.live import LiveService
     from pylemetrics.application.imports import ImportService
     from pylemetrics.infrastructure.import_files import ImportFiles
+    from pylemetrics.application.analysis import AnalysisService
+    from pylemetrics.infrastructure.analysis_exports import export_analysis
     settings = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "PyleMetrics" / "recent.json"
     if args.project_smoke:
         settings = args.project_smoke.resolve().parent / "stage2-smoke-recent.json"
@@ -44,14 +47,20 @@ def main():
         settings = args.protocol_smoke.resolve().parent / "stage3-smoke-recent.json"
     if args.live_smoke:settings=args.live_smoke.resolve().parent/"stage4-smoke-recent.json"
     if args.import_smoke:settings=args.import_smoke.resolve().parent/'stage5-smoke-recent.json'
+    if args.analysis_smoke:settings=args.analysis_smoke.resolve().parent/'stage6-smoke-recent.json'
     service = ProjectService(ProjectBackend(settings), render_setup_pdf, SystemClock())
     service.jobs=Jobs()
     service.live=LiveService(service,service.clock,SleepLease())
     service.imports=ImportService(service,ImportFiles())
+    service.analysis=AnalysisService(service,export_analysis)
     app.aboutToQuit.connect(service.jobs.close)
     app.aboutToQuit.connect(service.live.power.release)
     window = MainWindow(service)
     window.show()
+    if args.analysis_smoke:
+        from pylemetrics.presentation.analysis_smoke import analysis_smoke
+        analysis_smoke(app,window,service,args.analysis_smoke)
+        return 0
     if args.import_smoke:
         from pylemetrics.infrastructure.synthetic_imports import write_layouts
         from pylemetrics.presentation.import_smoke import import_smoke

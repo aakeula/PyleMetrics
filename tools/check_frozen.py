@@ -13,7 +13,7 @@ output_root.mkdir(exist_ok=True)
 # Each run uses a fresh directory and a working directory outside the source tree.
 # Keep its evidence for visual inspection; stale captures cannot satisfy this run.
 run = Path(tempfile.mkdtemp(prefix='frozen-audit-', dir=output_root))
-for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui'), ('--project-smoke', run/'project'), ('--protocol-smoke',run/'protocol'),('--live-smoke',run/'live'),('--import-smoke',run/'import')]:
+for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui'), ('--project-smoke', run/'project'), ('--protocol-smoke',run/'protocol'),('--live-smoke',run/'live'),('--import-smoke',run/'import'),('--analysis-smoke',run/'analysis')]:
     result = subprocess.run([str(exe), flag, str(output)], cwd=run,
                             timeout=45, capture_output=True)
     assert result.returncode == 0, (flag, result.returncode, result.stderr)
@@ -48,8 +48,19 @@ from pylemetrics.infrastructure.import_files import read_source
 excluded=read_source(run/'import/excluded.xlsx')
 assert not any(c['formula'] for cells in excluded['sheets'].values() for c in cells.values())
 assert 'P110 AROWOJOBE!15' in str(excluded)
+analysis=json.loads((run/'analysis/result.json').read_text())
+assert analysis['revisions']==3 and analysis['point_navigation']=='passed' and analysis['stale_state']=='passed'
+assert analysis['backup_restore']=='passed' and analysis['captures']==28 and analysis['preview_pages']>0
+assert 'Analysis snapshot' in PdfReader(run/'analysis/analysis-issued.pdf').pages[0].extract_text()
+with (run/'analysis/analysis.csv').open(encoding='utf-8-sig',newline='') as stream:points=list(csv.DictReader(stream))
+assert next(r for r in points if r['view']=='direct' and r['target_kn']=='200')['id']=='synthetic-s5-r2'
+import zipfile
+with zipfile.ZipFile(run/'analysis/analysis.xlsx') as archive:
+    chart=archive.read('xl/charts/chart1.xml').decode()
+    assert 'scatterChart' in chart and 'maxMin' in chart and '<c:axPos val="t"' in chart
 print(f'Evidence: {run}')
 print('Frozen Qt/resources, 12 routes at three sizes, NumPy/PDF/XLSX: PASS')
 print('Frozen versioned protocols, schedule, PDF/CSV, backup/restore: PASS')
 print('Frozen live capture, background PDF, timing deviations and restart/backup recovery: PASS')
 print('Frozen historical import, provenance, exclusions, PDF/XLSX/CSV and no live clocks: PASS')
+print('Frozen chronological analysis, reviewed selections, point navigation, immutable PDF/XLSX/CSV/SVG and stale state: PASS')

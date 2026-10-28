@@ -244,6 +244,10 @@ class MainWindow(QMainWindow):
         self.report_workspace.refresh()
         self.protocol_workspace=ProtocolWorkspace(self.service)
         pages=[(3,self.setup_workspace),(4,self.protocol_workspace),(9,self.report_workspace)]
+        if self.service.analysis:
+            from pylemetrics.presentation.analysis_workspace import AnalysisWorkspace
+            self.analysis_workspace=AnalysisWorkspace(self.service)
+            pages.append((7,self.analysis_workspace))
         if self.service.live:
             if not self.service.live.engine:self.service.live.discover()
             self.live_workspace=LiveWorkspace(self.service.live);self.readings_workspace=ReadingsWorkspace(self.service.live)
@@ -315,6 +319,7 @@ class MainWindow(QMainWindow):
             if index==9:self.report_workspace.refresh()
             if index==4:self.protocol_workspace.refresh_links()
             if index==6 and self.readings_workspace:self.readings_workspace.refresh()
+            if index==7 and self.service.analysis:self.analysis_workspace.refresh()
             self.stack.setCurrentIndex(index)
 
     def refresh_live(self):

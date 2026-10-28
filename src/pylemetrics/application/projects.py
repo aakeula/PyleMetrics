@@ -25,6 +25,7 @@ class ProjectService:
         self.live = None
         self.jobs = None
         self.imports = None
+        self.analysis = None
 
     @property
     def path(self):
@@ -155,6 +156,10 @@ class ProjectService:
             batch=next(r for r in activity['snapshot']['records'] if r['id']==activity['entity_id'])
             snapshot.update(report_type='historical_import',batch=batch,
                 warning='Historical evidence only. No live clock or physical loading events inferred. Conformity and acceptance not evaluated.')
+        if activity['kind']=='analysis':
+            analysis=next(r for r in activity['snapshot']['records'] if r['id']==activity['entity_id'])
+            snapshot.update(report_type='analysis',analysis=analysis,freshness=self.analysis.freshness(analysis['data']),
+                warning='Traceable observational analysis only. No acceptance or failure interpretation.')
         # Renderer receives an immutable serialized snapshot, never a live DB handle.
         text = json.dumps(snapshot, sort_keys=True, allow_nan=False)
         return text
