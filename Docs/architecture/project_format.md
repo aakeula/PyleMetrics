@@ -1,11 +1,14 @@
-# Managed project format - Stages 2 through 4
+# Managed project format - Stages 2 through 8
 
-Version 0.5.0, schema 3. A `.pmetrics` project is a local directory, not a single file. Choose an unsynced local disk. UNC paths and configured OneDrive roots are refused; other sync clients cannot be reliably detected and must be avoided by the operator.
+Version 0.8.0, schema 4. A `.pmetrics` project is a local directory, not a single file. Choose an unsynced local disk. UNC paths and configured OneDrive roots are refused; other sync clients cannot be reliably detected and must be avoided by the operator.
 
 - `manifest.json`: format identity, project UUID, schema/app versions and creation time.
 - `project.sqlite`: SQLite with foreign keys, WAL and FULL synchronous mode. Use the application backup command while open; do not copy only the main DB file or omit WAL.
 - `objects/sha256/<digest>`: original attachment bytes, deduplicated by SHA256; original filename/author retained in SQLite. Files are never executed.
 - `reports/<report UUID>/setup.pdf`: immutable setup or protocol PDF bytes, matching persisted snapshot and hash. The legacy internal basename is retained for staged-operation/restore compatibility; report type is in the snapshot.
+- `reports/<report UUID>/report.pdf`, `report.xlsx`, `manifest.json`: Stage 8 paired artifacts and SHA256 manifest. Immutable `report_artifacts` rows link each format to one report/snapshot. Schema 3 -> 4 adds this table and immutable triggers after a pre-migration backup. Legacy PDF rows need no rewrite. A durable `pending.zip` operation carries both formats and the manifest until all files are materialized and registered in one transaction. Recovery validates exact paths/hashes, never replaces differing immutable artifacts, and then removes the pending ZIP. Backups/restores validate and include every referenced companion artifact.
+
+Report publication is independent of authoritative revision/event writes. A pending failed report operation is skipped when saving observations/setup, so a denied report file cannot block an otherwise writable SQLite store. Explicit report operations, reopen and backup still attempt recovery and show an error if publication remains impossible. No partial bundle is registered as successful. Existing data and staged report bytes remain available for recovery.
 - `staging/<operation UUID>`: fsynced file candidates; `operations` rows journal publication and DB registration. Open recovers journaled operations before allowing new work. Missing/corrupt staged data gives an explicit recovery error. Orphan candidates without a committed journal row are non-authoritative and excluded from backups.
 - `backups/pre-migration-<UUID>.zip`: consistent backup before each schema upgrade.
 - `writer.lock`: nonblocking OS byte lock on Windows; process exit releases ownership. A leftover filename does not mean a project is locked. Never delete a lock to bypass an active writer.

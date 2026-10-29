@@ -136,10 +136,11 @@ def test_schema2_upgrade_backup_and_capture_format_gate(capture):
     from pathlib import Path
     service,live,clock=capture;path=Path(service.path);live.capture(request(clock),'preserved')
     service.close()
-    db=sqlite3.connect(path/'project.sqlite');db.execute('DROP INDEX revision_kind');db.execute('DELETE FROM schema_migrations WHERE version=3');db.execute('PRAGMA user_version=2');db.commit();db.close()
+    db=sqlite3.connect(path/'project.sqlite');db.execute('DROP INDEX revision_kind');db.execute('DELETE FROM schema_migrations WHERE version>=3');db.execute('PRAGMA user_version=2');db.commit();db.close()
     manifest=json.loads((path/'manifest.json').read_text());manifest['schema_version']=2;(path/'manifest.json').write_text(json.dumps(manifest))
     service.open(path)
-    assert service.store.db.execute('PRAGMA user_version').fetchone()[0]==3
+    from pylemetrics.infrastructure.project_store import SCHEMA_VERSION
+    assert service.store.db.execute('PRAGMA user_version').fetchone()[0]==SCHEMA_VERSION
     assert list((path/'backups').glob('pre-migration-*.zip'))
     assert any(e.get('observation',{}).get('id')=='preserved' for e in service.records('execution')[0]['data']['events'] if e.get('observation'))
 

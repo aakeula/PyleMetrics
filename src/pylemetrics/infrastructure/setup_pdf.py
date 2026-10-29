@@ -14,6 +14,9 @@ LABELS = {"swl_kn":"SWL (kN)","planned_max_kn":"Planned maximum test load (kN)",
 
 def render_setup_pdf(serialized):
     snapshot = json.loads(serialized)
+    if snapshot.get('report_template'):
+        from pylemetrics.infrastructure.test_reports import render_bundle
+        return render_bundle(serialized)
     if snapshot.get('report_type') in ('criteria','assessment'):
         from pylemetrics.infrastructure.assessment_pdf import render_assessment_pdf
         return render_assessment_pdf(serialized)

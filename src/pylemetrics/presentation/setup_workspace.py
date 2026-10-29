@@ -224,19 +224,25 @@ class ReportWorkspace(QWidget):
         layout=QVBoxLayout(self)
         self.activities=QComboBox();self.activities.setAccessibleName("Persisted activity cutoff")
         layout.addWidget(QLabel("Generate a report from a saved activity cutoff"));layout.addWidget(self.activities)
+        self.template=QComboBox();self.template.setAccessibleName('Report template and available formats')
+        for label,value in [('Activity report (PDF)','activity'),('Field sheet (PDF + XLSX)','field'),('Complete test report (PDF + XLSX)','complete')]:self.template.addItem(label,value)
+        layout.addWidget(self.template)
         row=QHBoxLayout()
-        for text,issue in (("Generate draft PDF",False),("Issue new PDF revision",True)):
+        for text,issue in (("Generate draft",False),("Issue new revision",True)):
             button=QPushButton(text);button.clicked.connect(lambda checked=False,issued=issue:self.generate(issued));row.addWidget(button)
         layout.addLayout(row)
-        self.register=QTableWidget(0,5)
-        self.register.setHorizontalHeaderLabels(["Created (UTC)","Activity","Revision","Status","Report ID"])
+        self.search=QLineEdit();self.search.setPlaceholderText('Search reports: project, pile, test, identity, status or template');self.search.setAccessibleName('Search report register');self.search.textChanged.connect(self.filter_rows);layout.addWidget(self.search)
+        self.register=QTableWidget(0,7)
+        self.register.setHorizontalHeaderLabels(["Created (UTC)","Activity","Revision","Status","Report ID","Template","Formats"])
         self.register.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.register.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.register.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.register.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         layout.addWidget(self.register)
+        self.format=QComboBox();self.format.setAccessibleName('Registered artifact format');layout.addWidget(self.format)
+        self.register.itemSelectionChanged.connect(self.update_formats)
         actions=QHBoxLayout()
-        for text,callback in (("Preview",self.preview),("Save As",self.save_as),("Open PDF",self.open_file),("Show in folder",self.show_folder)):
+        for text,callback in (("Preview PDF",self.preview),("Save As",self.save_as),("Open selected format",self.open_file),("Show in folder",self.show_folder)):
             button=QPushButton(text);button.clicked.connect(callback);actions.addWidget(button)
         layout.addLayout(actions)
         csv_button=QPushButton("Save protocol table as CSV")
@@ -246,30 +252,56 @@ class ReportWorkspace(QWidget):
         self.rows=[]
 
     def refresh(self):
+        selected=self.activities.currentData()
         self.activities.clear()
         for activity in self.service.activity_options():
             self.activities.addItem(f"{activity['seq']} / {activity['kind']} / {activity['entered_at']}",activity["id"])
+        index=self.activities.findData(selected)
+        if index>=0:self.activities.setCurrentIndex(index)
         self.rows=self.service.reports()
-        self.register.setRowCount(len(self.rows))
-        for row,record in enumerate(self.rows):
+        self.filter_rows()
+
+    def filter_rows(self):
+        import json
+        query=self.search.text().strip().casefold()
+        def matches(r):
+            snapshot=json.loads(r['snapshot']);c=snapshot.get('content',{})
+            terms=[str(r[k]) for k in ('id','activity_id','revision','status','created_at')]
+            terms += [snapshot.get('report_template','activity'),snapshot.get('report_type','setup')]
+            terms += [(c.get(k) or {}).get('data',{}).get('name','') for k in ('project','pile','test')]
+            return query in ' '.join(terms).casefold()
+        self.filtered=[r for r in getattr(self,'rows',[]) if matches(r)]
+        self.register.setRowCount(len(self.filtered))
+        for row,record in enumerate(self.filtered):
             for col,key in enumerate(("created_at","activity_id","revision","status","id")):
                 self.register.setItem(row,col,QTableWidgetItem(str(record[key])))
-        if self.rows:self.register.selectRow(0)
+            self.register.setItem(row,5,QTableWidgetItem(json.loads(record['snapshot']).get('report_template','activity')))
+            self.register.setItem(row,6,QTableWidgetItem(' / '.join(self.service.report_formats(record['id']))))
+        if self.filtered:self.register.selectRow(0)
+        self.update_formats()
+
+    def update_formats(self):
+        selected=self.format.currentText();self.format.clear()
+        row=self.register.currentRow()
+        if 0<=row<len(getattr(self,'filtered',[])):
+            self.format.addItems(self.service.report_formats(self.filtered[row]['id']))
+            index=self.format.findText(selected)
+            if index>=0:self.format.setCurrentIndex(index)
 
     def selected(self):
         row=self.register.currentRow()
         if row<0:raise ValueError("Select a report in the register")
-        return self.rows[row]["id"]
+        return self.filtered[row]["id"]
 
     def generate(self,issued=False):
-        if issued and QMessageBox.question(self,"Issue report", "Issue a new immutable PDF revision of the selected saved activity? This is local attribution, not engineering approval.") != QMessageBox.StandardButton.Yes:
+        if issued and QMessageBox.question(self,"Issue report", "Issue a new immutable report revision of the selected saved activity? This is local attribution, not engineering approval.") != QMessageBox.StandardButton.Yes:
             return
         try:
             if self.service.jobs:
-                job=self.service.begin_report(self.activities.currentData(),issued)
+                job=self.service.begin_report(self.activities.currentData(),issued,self.template.currentData())
                 self.feedback.setText("Report queued: "+job+". Capture remains available; completion/failure appears in the status bar.")
                 return
-            report_id=self.service.generate_report(self.activities.currentData(),issued)
+            report_id=self.service.generate_report(self.activities.currentData(),issued,self.template.currentData())
             self.refresh()
             self.feedback.setText("Generated "+report_id+". Saved snapshots and earlier revisions are preserved.")
         except Exception as error:self.feedback.setText("REPORT NOT GENERATED: "+str(error))
@@ -283,16 +315,23 @@ class ReportWorkspace(QWidget):
     def save_as(self):
         try:
             report=self.selected()
-            path,_=QFileDialog.getSaveFileName(self,"Save report copy", "PyleMetrics-setup.pdf", "PDF (*.pdf)")
-            if not path:return
-            self.service.save_report_as(report,path)
-            self.feedback.setText("Saved PDF copy to "+path)
+            format=self.format.currentText()
+            path,_=QFileDialog.getSaveFileName(self,"Save registered report copy",self.service.report_filename(report,format),f'{format.upper()} (*.{format})',options=QFileDialog.Option.DontConfirmOverwrite)
+            if not path:
+                self.feedback.setText('Save As cancelled. Registered artifacts preserved.');return
+            from pathlib import Path
+            if Path(path).suffix.lower()!='.'+format:raise ValueError('Use the selected format extension: .'+format)
+            overwrite=Path(path).exists()
+            if overwrite and QMessageBox.question(self,'Replace external copy?',path+' already exists. Replace this external copy?')!=QMessageBox.StandardButton.Yes:
+                self.feedback.setText('Overwrite cancelled. Existing file preserved.');return
+            self.service.save_report_as(report,path,format,overwrite)
+            self.feedback.setText("Saved "+format.upper()+" copy to "+path)
         except Exception as error:self.feedback.setText("COPY NOT SAVED: "+str(error))
 
     def open_file(self):
         try:
-            if not QDesktopServices.openUrl(QUrl.fromLocalFile(self.service.report_path(self.selected()))):
-                raise ValueError("No PDF viewer accepted the file")
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(self.service.report_path(self.selected(),self.format.currentText()))):
+                raise ValueError("No application accepted the selected format")
         except Exception as error:self.feedback.setText("OPEN FAILED: "+str(error))
 
     def save_table(self):

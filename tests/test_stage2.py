@@ -144,7 +144,8 @@ def test_pre_migration_backup_and_newer_schema_refusal(service):
     manifest=json.loads((path/'manifest.json').read_text());manifest['schema_version']=1
     atomic_write(path/'manifest.json',json.dumps(manifest).encode())
     service.open(path)
-    assert service.store.db.execute('PRAGMA user_version').fetchone()[0]==3
+    from pylemetrics.infrastructure.project_store import SCHEMA_VERSION
+    assert service.store.db.execute('PRAGMA user_version').fetchone()[0]==SCHEMA_VERSION
     assert len(list((path/'backups').glob('pre-migration-*.zip')))==1
     service.close()
     db=sqlite3.connect(path/'project.sqlite');db.execute('PRAGMA user_version=99');db.close()

@@ -9,7 +9,7 @@ def cli_main():
     return main()
 
 def main():
-    parser = argparse.ArgumentParser(description="PyleMetrics stage 7 development preview")
+    parser = argparse.ArgumentParser(description="PyleMetrics stage 8 development preview")
     parser.add_argument("--spike", type=Path, help="Write synthetic PDF/XLSX packaging samples and exit")
     parser.add_argument("--smoke", type=Path, help="Capture UI at multiple sizes and exit")
     parser.add_argument("--project-smoke", type=Path, help="Create a NEW synthetic project diagnostic directory, verify setup/report/backup and exit")
@@ -18,6 +18,7 @@ def main():
     parser.add_argument('--import-smoke',type=Path,help='Create a NEW synthetic historical-import diagnostic directory and exit')
     parser.add_argument('--analysis-smoke',type=Path,help='Create a NEW synthetic analysis diagnostic directory and exit')
     parser.add_argument('--assessment-smoke',type=Path,help='Create a NEW synthetic criteria/review diagnostic directory and exit')
+    parser.add_argument('--report-smoke',type=Path,help='Create NEW paired field/complete report diagnostics and exit')
     args = parser.parse_args()
     if args.spike:
         from pylemetrics.infrastructure.exports import export_spike
@@ -51,6 +52,7 @@ def main():
     if args.import_smoke:settings=args.import_smoke.resolve().parent/'stage5-smoke-recent.json'
     if args.analysis_smoke:settings=args.analysis_smoke.resolve().parent/'stage6-smoke-recent.json'
     if args.assessment_smoke:settings=args.assessment_smoke.resolve().parent/'stage7-smoke-recent.json'
+    if args.report_smoke:settings=args.report_smoke.resolve().parent/'stage8-smoke-recent.json'
     service = ProjectService(ProjectBackend(settings), render_setup_pdf, SystemClock())
     service.jobs=Jobs()
     service.live=LiveService(service,service.clock,SleepLease())
@@ -61,6 +63,10 @@ def main():
     app.aboutToQuit.connect(service.live.power.release)
     window = MainWindow(service)
     window.show()
+    if args.report_smoke:
+        from pylemetrics.presentation.report_smoke import report_smoke
+        report_smoke(app,window,service,args.report_smoke)
+        return 0
     if args.assessment_smoke:
         from pylemetrics.presentation.assessment_smoke import assessment_smoke
         assessment_smoke(app,window,service,args.assessment_smoke)

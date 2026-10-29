@@ -14,7 +14,7 @@ class ProjectBackend(Protocol):
     def recent(self): ...
 
 class PdfRenderer(Protocol):
-    def __call__(self, serialized_snapshot: str) -> bytes: ...
+    def __call__(self, serialized_snapshot: str) -> bytes | dict[str, bytes]: ...
 
 class ProjectService:
     def __init__(self, backend: ProjectBackend, renderer: PdfRenderer, clock=None):
@@ -130,11 +130,11 @@ class ProjectService:
     def reports(self):
         return self.require().reports()
 
-    def generate_report(self, activity_id, issue=False):
-        text=self.prepare_report(activity_id,issue)
+    def generate_report(self, activity_id, issue=False, template='activity'):
+        text=self.prepare_report(activity_id,issue,template)
         return self.publish_report(text,self.renderer(text))
 
-    def prepare_report(self, activity_id, issue=False):
+    def prepare_report(self, activity_id, issue=False, template='activity'):
         store = self.require()
         activity = store.activity(activity_id)
         if activity is None:
@@ -178,6 +178,19 @@ class ProjectService:
                 raise ValueError('Stale assessment cannot create a new issued PDF; existing issued artifacts remain available for Save As')
             snapshot.update(report_type='assessment',assessment=assessment,review=review,
                             freshness=freshness,current_review_status=current_review)
+        if template != 'activity':
+            from pylemetrics.application.reporting import freeze_content
+            analytical=snapshot.get('assessment',{}).get('data',{}).get('analysis') or snapshot.get('analysis')
+            source=analytical or snapshot.get('execution') or snapshot.get('batch')
+            if source:
+                setup_activity=store.activity(store.latest_activity(source['id'],source['version'] if analytical or source['kind']=='historical_import' else 1))
+                snapshot['setup_records']=setup_activity['snapshot']['records']
+            snapshot['issue_history']=[{k:r[k] for k in ('id','revision','status','created_at')} for r in store.reports() if r['activity_id']==activity_id]
+            snapshot['report_template']=template
+            snapshot['content']=freeze_content(snapshot,template)
+            content=snapshot['content']
+            configuration_records=content['records']+((content.get('assessment') or {}).get('data',{}).get('criteria',[]))
+            content['setup_history']=store.setup_history({r['id']:r['version'] for r in configuration_records})
         # Renderer receives an immutable serialized snapshot, never a live DB handle.
         text = json.dumps(snapshot, sort_keys=True, allow_nan=False)
         return text
@@ -186,9 +199,9 @@ class ProjectService:
         snapshot=json.loads(text)
         return self.require().add_report(snapshot["activity"]["id"],text,data,snapshot["status"])
 
-    def begin_report(self,activity_id,issue=False):
-        if not self.jobs:return self.generate_report(activity_id,issue)
-        text=self.prepare_report(activity_id,issue)
+    def begin_report(self,activity_id,issue=False,template='activity'):
+        if not self.jobs:return self.generate_report(activity_id,issue,template)
+        text=self.prepare_report(activity_id,issue,template)
         return self.jobs.submit(lambda:self.renderer(text),lambda data:self.publish_report(text,data))
 
     def begin_backup(self,destination):
@@ -249,11 +262,21 @@ class ProjectService:
         result.identity=identity
         return result
 
-    def report_path(self, report_id):
-        return str(self.require().report_path(report_id))
+    def report_formats(self,report_id):return self.require().report_formats(report_id)
 
-    def save_report_as(self, report_id, destination):
-        self.require().export_report(report_id, destination)
+    def report_filename(self,report_id,format='pdf'):
+        import re
+        snapshot=json.loads(next(r for r in self.reports() if r['id']==report_id)['snapshot'])
+        c=snapshot.get('content',{})
+        parts=[(c.get(k) or {}).get('data',{}).get('name','') for k in ('project','pile','test')]
+        parts += [snapshot.get('report_template','activity'),f"r{snapshot['report_revision']}",snapshot['generated_at'][:10],report_id[:8]]
+        return re.sub(r'[^\w.\-]+','_', '-'.join(p for p in parts if p))[:180]+'.'+format
+
+    def report_path(self, report_id, format='pdf'):
+        return str(self.require().report_path(report_id,format))
+
+    def save_report_as(self, report_id, destination, format='pdf', overwrite=False):
+        self.require().export_report(report_id, destination,format,overwrite)
 
     def backup(self, destination):
         self.require().backup(destination)
