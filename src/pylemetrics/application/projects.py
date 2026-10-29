@@ -75,6 +75,9 @@ class ProjectService:
     def records(self, kind=None):
         return self.require().records(kind)
 
+    def record_headers(self,kind=None):return self.require().record_headers(kind)
+    def record(self,identity,version=None):return self.require().record(identity,version)
+
     def save(self, kind, data, author, entity_id=None, expected_version=0,
              reason="", acquired_at=None):
         store = self.require()
@@ -115,7 +118,8 @@ class ProjectService:
     def activities(self):
         return self.require().activities()
 
-    def activity_options(self):return self.require().activity_headers()
+    def activity_options(self,limit=None,offset=0):return self.require().activity_headers(limit,offset)
+    def activity_count(self):return self.require().activity_count()
 
     def latest_activity(self,entity_id,version):return self.require().latest_activity(entity_id,version)
 
@@ -129,6 +133,7 @@ class ProjectService:
 
     def reports(self):
         return self.require().reports()
+    def report_headers(self):return self.require().report_headers()
 
     def generate_report(self, activity_id, issue=False, template='activity'):
         text=self.prepare_report(activity_id,issue,template)
@@ -136,7 +141,7 @@ class ProjectService:
 
     def prepare_report(self, activity_id, issue=False, template='activity'):
         store = self.require()
-        activity = store.activity(activity_id)
+        activity = store.activity(activity_id,scoped=True)
         if activity is None:
             raise ValueError("Select a persisted activity")
         contract = SetupReportSnapshot(**store.report_identity(activity_id),
@@ -183,9 +188,9 @@ class ProjectService:
             analytical=snapshot.get('assessment',{}).get('data',{}).get('analysis') or snapshot.get('analysis')
             source=analytical or snapshot.get('execution') or snapshot.get('batch')
             if source:
-                setup_activity=store.activity(store.latest_activity(source['id'],source['version'] if analytical or source['kind']=='historical_import' else 1))
+                setup_activity=store.activity(store.latest_activity(source['id'],source['version'] if analytical or source['kind']=='historical_import' else 1),scoped=True)
                 snapshot['setup_records']=setup_activity['snapshot']['records']
-            snapshot['issue_history']=[{k:r[k] for k in ('id','revision','status','created_at')} for r in store.reports() if r['activity_id']==activity_id]
+            snapshot['issue_history']=[{k:r[k] for k in ('id','revision','status','created_at')} for r in store.report_headers() if r['activity_id']==activity_id]
             snapshot['report_template']=template
             snapshot['content']=freeze_content(snapshot,template)
             content=snapshot['content']
@@ -197,7 +202,7 @@ class ProjectService:
 
     def publish_report(self,text,data):
         snapshot=json.loads(text)
-        return self.require().add_report(snapshot["activity"]["id"],text,data,snapshot["status"])
+        return self.require().add_report(snapshot["activity"]["id"],text,data,snapshot["status"],identity=snapshot)
 
     def begin_report(self,activity_id,issue=False,template='activity'):
         if not self.jobs:return self.generate_report(activity_id,issue,template)
@@ -233,17 +238,19 @@ class ProjectService:
                 configuration_json=json.dumps(protocol["data"],sort_keys=True)))
         self.require().export_bytes(stream.getvalue().encode("utf-8-sig"),destination)
 
-    def execution(self, protocol_id, clock, author, execution_id=None, capture=None):
+    def execution(self, protocol_id, clock, author, execution_id=None, capture=None,current_record=None):
         """Open a frozen execution with an injected clock and optional capture setup."""
         from pylemetrics.application.protocols import Execution
         clock=clock or self.clock
         if clock is None:raise ValueError("Execution requires an injected clock")
         import copy
         store=self.require()
-        current=next((r for r in store.records("execution") if r["id"]==execution_id),None)
+        current=(current_record or store.record(execution_id)) if execution_id else None
         if execution_id and current is None: raise ValueError("Unknown execution")
         if current:
-            data=copy.deepcopy(current["data"])
+            # A freshly read immutable revision is owned by this use case. Avoid
+            # duplicating every observation again; configuration is frozen by Execution.
+            data=current["data"]
             if data["protocol_id"] != protocol_id: raise ValueError("Execution protocol differs")
         else:
             protocol=next(r for r in store.records("protocol") if r["id"]==protocol_id)
@@ -252,12 +259,10 @@ class ProjectService:
                       configuration=copy.deepcopy(protocol["data"]),events=[])
             if capture:data["configuration"]["capture"]=copy.deepcopy(capture)
         identity = {"id":current["id"] if current else None,"version":current["version"] if current else 0}
+        zone=store.records('project')[0]['data']['timezone']
         def persist(event):
-            pending=copy.deepcopy(data)
-            pending["events"].append(event)
-            saved=self.save("execution",pending,author,identity["id"],identity["version"],
-                            "Physical event: "+event["kind"] if identity["id"] else "")
-            identity.update(saved);data.update(pending)
+            saved=store.append_execution({k:v for k,v in data.items() if k!='events'},event,author,identity['id'],identity['version'],zone)
+            identity.update(saved)
         result=Execution(clock,persist,data["configuration"],protocol_id,data["protocol_version"],data["events"])
         result.identity=identity
         return result
@@ -266,10 +271,8 @@ class ProjectService:
 
     def report_filename(self,report_id,format='pdf'):
         import re
-        snapshot=json.loads(next(r for r in self.reports() if r['id']==report_id)['snapshot'])
-        c=snapshot.get('content',{})
-        parts=[(c.get(k) or {}).get('data',{}).get('name','') for k in ('project','pile','test')]
-        parts += [snapshot.get('report_template','activity'),f"r{snapshot['report_revision']}",snapshot['generated_at'][:10],report_id[:8]]
+        record=next(r for r in self.report_headers() if r['id']==report_id)
+        parts=record['names']+[record['template'],f"r{record['revision']}",record['created_at'][:10],report_id[:8]]
         return re.sub(r'[^\w.\-]+','_', '-'.join(p for p in parts if p))[:180]+'.'+format
 
     def report_path(self, report_id, format='pdf'):

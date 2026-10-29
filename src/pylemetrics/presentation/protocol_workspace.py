@@ -1,8 +1,18 @@
 """Ordinary versioned planning editor. No authoritative clocks in widgets."""
 from copy import deepcopy
+from PySide6.QtCore import Qt,QDateTime,QTimeZone
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QFormLayout,QLabel,QLineEdit,
-    QComboBox,QPushButton,QTableWidget,QTableWidgetItem,QHeaderView,QCheckBox,QMessageBox)
+    QComboBox,QPushButton,QTableWidget,QTableWidgetItem,QHeaderView,QCheckBox,QMessageBox,QDateTimeEdit)
 from pylemetrics.application.protocols import profile, preview
+
+class PlanningTime(QDateTimeEdit):
+    def __init__(self):
+        super().__init__();self.setTimeZone(QTimeZone.utc());self.setCalendarPopup(True);self.setDisplayFormat("yyyy-MM-dd HH:mm:ss 'UTC'")
+        self.textChanged=self.dateTimeChanged
+    def text(self):return self.dateTime().toUTC().toString(Qt.DateFormat.ISODate)
+    def setText(self,value):
+        date=QDateTime.fromString(value,Qt.DateFormat.ISODate)
+        if date.isValid():self.setDateTime(date.toUTC())
 
 class ProtocolWorkspace(QWidget):
     HEADERS=("Cycle","Branch","Target (kN)","Hold (min)","Pattern","Entered intervals (min)","Pattern / source note")
@@ -21,11 +31,11 @@ class ProtocolWorkspace(QWidget):
         scale=QLabel("Select a saved test, then load the starter to use its SWL. Before selection, targets use a 200 kN synthetic example scale. All targets are planned kN, not actual loads.")
         scale.setWordWrap(True);layout.addWidget(scale)
         self.controls={};form=QFormLayout()
-        for key,label,default in (("name","Plan name",""),("preview_start","Preview start (ISO date/time with offset)",""),
+        for key,label,default in (("name","Plan name",""),("preview_start","Preview start (UTC calendar date and time)",""),
             ("timezone","IANA timezone","Africa/Lagos"),("inter_cycle_rest_minutes","Separate inter-cycle rest (min)","0"),
             ("max_turnaround_seconds","Maximum same-cycle turnaround (s)","180"),("confirmation_note","Maximum hold confirmation / basis",""),
             ("basis","Source / procedure and custom planning basis",""),("author","Operator / author",""),("reason","Revision reason","")):
-            control=QLineEdit(default);control.setAccessibleName(label);self.controls[key]=control;form.addRow(label,control)
+            control=PlanningTime() if key=='preview_start' else QLineEdit(default);control.setAccessibleName(label);self.controls[key]=control;form.addRow(label,control)
         self.test=QComboBox();self.test.setAccessibleName("Related saved test");form.addRow("Saved test",self.test)
         self.status=QComboBox();self.status.addItems(("draft","reviewed_plan"));form.addRow("Plan status (not approval)",self.status)
         self.confirm=QCheckBox("I confirm the displayed maximum hold and its basis for this test")

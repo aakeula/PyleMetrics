@@ -7,7 +7,7 @@ import json
 import sqlite3
 import tempfile
 import zipfile
-from pylemetrics.infrastructure.project_store import atomic_write,digest,MAX_ARCHIVE_BYTES,safe_relative,now
+from pylemetrics.infrastructure.project_store import safe_relative,write_backup
 
 class Jobs:
     def __init__(self):self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix="PyleMetrics documents");self.pending={};self.finished={}
@@ -40,24 +40,10 @@ def backup_snapshot(root,destination):
                 references+=list(target.execute('SELECT relative_path,sha256 FROM report_artifacts'))
             if target.execute("SELECT COUNT(*) FROM operations").fetchone()[0]:raise ValueError("Pending staged operations: retry backup after recovery")
         finally:target.close();source.close()
-        files={"project.sqlite":db_path.read_bytes(),"manifest.json":(root/"manifest.json").read_bytes()}
+        files={"project.sqlite":db_path,"manifest.json":root/"manifest.json"};hashes={}
         for relative,checksum in references:
             safe_relative(relative);path=root/relative
             if not path.resolve().is_relative_to(root):raise ValueError("Unsafe evidence path")
-            data=path.read_bytes()
-            if digest(data)!=checksum:raise ValueError("Evidence checksum mismatch")
-            files[relative]=data
-        if sum(map(len,files.values()))>MAX_ARCHIVE_BYTES:raise ValueError("Backup exceeds 2 GiB limit")
-        hashes={name:digest(data) for name,data in files.items()};buffer=io.BytesIO()
-        with zipfile.ZipFile(buffer,"w",zipfile.ZIP_DEFLATED) as archive:
-            for name,data in files.items():archive.writestr(name,data)
-            archive.writestr("backup.json",json.dumps(dict(format="pylemetrics-backup",version=1,created_at=now(),files=hashes)))
-        if destination.exists():raise ValueError("Backup destination appeared during generation")
-        # Publish with no replacement, even if another process creates the destination now.
-        candidate=destination.with_name(destination.name+"."+uuid4().hex+".tmp")
-        try:
-            atomic_write(candidate,buffer.getvalue());candidate.rename(destination)
-        finally:candidate.unlink(missing_ok=True)
-        with zipfile.ZipFile(destination) as archive:
-            if archive.testzip():raise OSError("Backup CRC verification failed")
+            files[relative]=path;hashes[relative]=checksum
+        write_backup(files,destination,hashes)
     return str(destination)

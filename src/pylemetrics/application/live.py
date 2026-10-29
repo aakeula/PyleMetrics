@@ -21,11 +21,13 @@ class LiveService:
         self.projects=projects;self.clock=clock;self.power=power
         self.engine=None;self.author="";self.pending=None;self.last_pulse=None;self.alerted=set()
 
-    def records(self):return self.projects.records("execution")
+    def records(self):return self.projects.record_headers("execution")
 
     def discover(self):
         self.engine=None;self.pending=None;self.alerted=set();self.last_pulse=None
         for record in reversed(self.records()):
+            if record['data'].get('ended'):continue
+            record=self.projects.record(record['id'])
             from pylemetrics.application.protocols import Execution
             data=record["data"]
             replay=Execution(self.clock,lambda event:None,data["configuration"],data["protocol_id"],data["protocol_version"],data["events"])
@@ -57,7 +59,7 @@ class LiveService:
         if not author.strip() or not note.strip():raise ValueError("Operator and recovery acknowledgement are required")
         record=self.pending
         if not record:raise ValueError("No interrupted execution selected")
-        engine=self.projects.execution(record["data"]["protocol_id"],self.clock,author,record["id"])
+        engine=self.projects.execution(record["data"]["protocol_id"],self.clock,author,record["id"],current_record=record)
         stage=max(engine.state.stage,1);cycle=engine.configuration["stages"][stage-1]["cycle"]
         if engine.state.stage==0:
             # Before the first target: record restart and continue the existing requested stage.
@@ -68,15 +70,31 @@ class LiveService:
         if self.power:self.power.acquire()
         return engine.identity["id"]
 
-    def readings(self):
-        if not self.engine:return []
-        return [deepcopy(e.observation) for e in self.engine.state.events if e.kind=="observation"]
+    def _reading_cache(self):
+        key=(self.engine,len(self.engine.state.events) if self.engine else 0)
+        if getattr(self,'_reading_key',None)!=key:
+            self._reading_key=key
+            self._readings=[e.observation for e in self.engine.state.events if e.kind=='observation'] if self.engine else []
+            self._effective=effective(self._readings)
+            means=[decimal(r['mean_mm']) for r in self._effective if r['mean_mm'] is not None]
+            zero=[r for r in self._effective if self.engine.configuration['stages'][r['stage']-1]['branch']=='zero_recovery' and r['mean_mm'] is not None]
+            latest=max(zero,key=lambda r:datetime.fromisoformat(r['acquired_at']),default=None)
+            maximum=max(means) if means else None
+            result=residual_and_recovery(maximum,latest['mean_mm'] if latest else None)
+            self._summary=(text(maximum),text(result['residual']),text(result['recovered']))
+        return self._readings
+
+    def readings(self,offset=0,limit=None):
+        rows=self._reading_cache()
+        return deepcopy(rows[offset:offset+limit if limit is not None else None])
+
+    def reading_count(self):return len(self._reading_cache())
 
     def select_execution(self,execution_id,author):
         if self.engine and self.engine.state.state not in ("complete","aborted"):raise ValueError("An active execution is already open")
-        record=next(r for r in self.records() if r["id"]==execution_id)
+        record=self.projects.record(execution_id)
         if not author.strip():raise ValueError("Operator is required")
-        self.engine=self.projects.execution(record["data"]["protocol_id"],self.clock,author,record["id"])
+        self.engine=self.projects.execution(record["data"]["protocol_id"],self.clock,author,record["id"],current_record=record)
         self.author=author.strip();self.last_pulse=self.clock.stamp()
         if self.engine.state.state not in ("complete","aborted"):
             self.pending=record;self.engine=None
@@ -85,7 +103,7 @@ class LiveService:
     def capture(self,request,token):
         engine=self.require()
         if not isinstance(token,str) or not token.strip():raise ValueError("A stable observation entry ID is required")
-        if any(e.id==token for e in engine.state.events):raise ValueError("This entry was already saved; choose New observation")
+        if token in engine.state.event_ids:raise ValueError("This entry was already saved; choose New observation")
         capture=engine.configuration.get("capture")
         if not capture:raise ValueError("Legacy execution has no frozen capture setup; preserve it and configure a new test")
         entered=self.clock.stamp();acquired=datetime.fromisoformat(request["acquired_at"])
@@ -128,7 +146,7 @@ class LiveService:
             anchor=anchor_event.physical_stamp or anchor_event.stamp
             due=anchor.utc+timedelta(seconds=anchor_event.resolved_offsets[slot]);late=(acquired-due).total_seconds()
         supersedes=request.get("supersedes")
-        prior=self.readings();current=effective(prior)
+        self._reading_cache();current=self._effective
         if any(r["stage"]==stage and datetime.fromisoformat(r["acquired_at"])==acquired for r in current):
             warnings.append("Duplicate acquisition time retained; review whether observations were sequential")
         if supersedes and not any(r["id"]==supersedes for r in current):raise ValueError("Select the current reading version to correct")
@@ -247,10 +265,7 @@ class LiveService:
             if category and key not in self.alerted:self.alerted.add(key);alert=category
         capture=engine.configuration.get("capture",{})
         test=capture.get("test",{}).get("data",{}).get("name",engine.configuration["name"])
-        reading_list=effective(self.readings());means=[decimal(r["mean_mm"]) for r in reading_list if r["mean_mm"] is not None]
-        zero=[r for r in reading_list if engine.configuration["stages"][r["stage"]-1]["branch"]=="zero_recovery" and r["mean_mm"] is not None]
-        zero.sort(key=lambda r:datetime.fromisoformat(r["acquired_at"]))
-        residual=residual_and_recovery(max(means) if means else None,zero[-1]["mean_mm"] if zero else None)
+        self._reading_cache();maximum,residual,recovered=self._summary
         turnaround=engine.turnaround()
         turnaround_text="Inactive outside peak-to-unloading boundary"
         if turnaround:
@@ -262,7 +277,7 @@ class LiveService:
             state=state.state,stage=state.stage,stage_elapsed=duration(stage_seconds),overall_elapsed=duration(overall),
             next_due=next_due,countdown=duration(next_due["remaining_seconds"]) if next_due else "No unresolved slot",
             uncertainty=uncertainty,rows=rows,reminders_paused=state.reminders_paused,turnaround=turnaround,turnaround_text=turnaround_text,alert=alert,
-            maximum_mm=text(max(means) if means else None),residual_mm=text(residual["residual"]),recovered_mm=text(residual["recovered"]))
+            maximum_mm=maximum,residual_mm=residual,recovered_mm=recovered)
 
     def close(self):
         try:

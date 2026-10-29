@@ -3,7 +3,7 @@ import json
 from PySide6.QtCore import Qt, Signal, QPointF, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QFormLayout,QLabel,QComboBox,QLineEdit,
-    QPushButton,QCheckBox,QTableWidget,QTableWidgetItem,QHeaderView,QPlainTextEdit,QFileDialog,QTabWidget,QScrollArea)
+    QPushButton,QCheckBox,QTableWidget,QTableWidgetItem,QHeaderView,QFileDialog,QTabWidget,QScrollArea,QSpinBox)
 
 
 class AnalysisCanvas(QWidget):
@@ -105,7 +105,8 @@ class AnalysisWorkspace(QWidget):
         self.points.itemSelectionChanged.connect(lambda:self.select_point_row(self.points.currentRow(),0) if self.points.currentRow()>=0 else None)
         self.rows=table(['Reading ID','Cycle','Branch','Stage','Actual (kN)','Mean (mm)','Acquired','Eligibility'],200)
         self.rows.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers);self.rows.itemSelectionChanged.connect(self.source_details);plots.addWidget(self.rows)
-        self.details=QPlainTextEdit();self.details.setReadOnly(True);self.details.setMinimumHeight(180);plots.addWidget(self.details)
+        self.details=QLabel('Select a chart point or source observation');self.details.setWordWrap(True);self.details.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);self.details.setAccessibleName('Selected source observation');plots.addWidget(self.details)
+        self.row_page=QSpinBox();self.row_page.setMinimum(1);self.row_page.setAccessibleName('Analysis source page, 200 observations per page');self.row_page.valueChanged.connect(self.display_rows);plots.addWidget(self.row_page)
         self.warning=QLabel();self.warning.setWordWrap(True);plots.addWidget(self.warning)
         instructions=QLabel('Generate PDF from a saved analysis activity. Preview / Issue / Save As are available in Reports. Select its registered immutable report before exporting companion files.');instructions.setWordWrap(True);exports.addWidget(instructions)
         self.reports=QComboBox();exports.addWidget(self.reports)
@@ -192,16 +193,21 @@ class AnalysisWorkspace(QWidget):
         self.view.blockSignals(False);self.change_view();self.reading.clear();self.group.clear()
         for r in data['rows']:self.reading.addItem(f"{r['id']} / C{r['cycle']} / {r['branch']} / {r.get('mean_mm')} mm",r['id'])
         for g in data['groups']:self.group.addItem(f"{g['id']} / C{g['cycle']} / {g['branch']} / {g['target_kn']} kN",g['id'])
-        self.rows.setRowCount(0)
-        for row,r in enumerate(data['rows']):
-            self.rows.insertRow(row)
-            values=[r['id'],r['cycle'],r['branch'],r['group'],r.get('actual_load_kn'),r.get('mean_mm'),r.get('acquired_at'), 'eligible' if r['eligible'] else r.get('analytical_exclusion') or 'source excluded / superseded']
-            for col,value in enumerate(values):self.rows.setItem(row,col,QTableWidgetItem(str(value)))
+        self.row_page.blockSignals(True);self.row_page.setMaximum(max(1,(len(data['rows'])+199)//200));self.row_page.setValue(1);self.row_page.blockSignals(False)
+        self.display_rows()
         self.points.setRowCount(len(data['selected']))
         for row,r in enumerate(data['selected']):
             for col,key in enumerate(('view','cycle','branch','group','id','x','y','load_source','policy')):self.points.setItem(row,col,QTableWidgetItem(str(r[key])))
         self.summary.setText('Endpoint IDs: '+', '.join(data['summary']['endpoint_ids'])+' | Maximum observed mean: '+str(data['summary']['maximum_mm'])+' mm / '+str(data['summary']['maximum_id'])+' | Latest observation: '+str(data['summary']['latest_mm'])+' mm / '+str(data['summary']['latest_id']))
-        self.warning.setText('\n'.join(data['warnings'])+'\nTiming evidence: '+json.dumps(data['timing']))
+        timing=data['timing'];self.warning.setText('\n'.join(data['warnings'])+f'\nTiming evidence: {len(timing)} scheduled slots; '+str(sum('unrecorded' in r['status'] for r in timing))+' unrecorded at this cutoff. Detailed timing is available in the timing adherence view and report.')
+
+    def display_rows(self,*unused):
+        if not self.data:return
+        self.rows.setRowCount(0)
+        for row,r in enumerate(self.data['rows'][(self.row_page.value()-1)*200:self.row_page.value()*200]):
+            self.rows.insertRow(row)
+            values=[r['id'],r['cycle'],r['branch'],r['group'],r.get('actual_load_kn'),r.get('mean_mm'),r.get('acquired_at'), 'eligible' if r['eligible'] else r.get('analytical_exclusion') or 'source excluded / superseded']
+            for col,value in enumerate(values):self.rows.setItem(row,col,QTableWidgetItem(str(value)))
 
     def change_view(self):
         if self.data and self.view.currentData():
@@ -209,14 +215,22 @@ class AnalysisWorkspace(QWidget):
             self.legend.setText('Series: '+'; '.join(dict.fromkeys(s['label'] for s in chart['view']['series'])))
 
     def select_source(self,identity):
+        if not self.data:return
+        index=next((i for i,r in enumerate(self.data['rows']) if r['id']==identity),None)
+        if index is None:return
+        self.row_page.setValue(index//200+1)
         for row in range(self.rows.rowCount()):
             if self.rows.item(row,0).text()==identity:self.rows.selectRow(row);self.rows.scrollToItem(self.rows.item(row,0));self.source_details();return
 
     def select_point_row(self,row,col):self.select_source(self.data['selected'][row]['id'])
 
     def source_details(self):
-        row=self.rows.currentRow()
-        if self.data and 0<=row<len(self.data['rows']):self.details.setPlainText(json.dumps(self.data['rows'][row],indent=2,sort_keys=True))
+        row=self.rows.currentRow()+(self.row_page.value()-1)*200
+        if self.rows.currentRow()<0:return
+        if self.data and 0<=row<len(self.data['rows']):
+            r=self.data['rows'][row]
+            fields=[('Reading',r['id']),('Cycle / branch',f"{r['cycle']} / {r['branch']}"),('Actual load (kN)',r.get('actual_load_kn')),('Mean movement (mm)',r.get('mean_mm')),('Acquired',r.get('acquired_at') or 'Uncertain / not supplied'),('Raw gauges',', '.join(str(v) if v is not None else 'missing' for v in r.get('raw',[]))),('Source reference',r.get('source_ref')),('Notes',r.get('notes') or 'None'),('Warnings','; '.join(r.get('warnings',[])) or 'None')]
+            self.details.setText('\n'.join(label+': '+str(value) for label,value in fields))
 
     def reviewed(self):
         if not self.review_reason.text().strip():raise ValueError('Enter a review reason')

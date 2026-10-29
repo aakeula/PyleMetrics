@@ -1,7 +1,7 @@
 from PySide6.QtCore import Qt,QTimer
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QListWidget, QStackedWidget, QScrollArea, QPushButton, QGridLayout,
-    QTableWidget, QTableWidgetItem, QHeaderView, QLineEdit, QFileDialog, QMessageBox, QInputDialog,QTabWidget)
+    QTableWidget, QTableWidgetItem, QHeaderView, QLineEdit, QFileDialog, QMessageBox, QInputDialog,QTabWidget,QSpinBox)
 from pylemetrics.application.demo import ROUTES, DESCRIPTIONS, SNAPSHOT
 from pylemetrics.presentation.components import (status_panel, gauge_field, unavailable,
     report_actions, CountdownDisplay, quantity_field)
@@ -78,6 +78,10 @@ class MainWindow(QMainWindow):
         self.nav.currentRowChanged.connect(self.route_changed)
         self.nav.setCurrentRow(0)
         self.original_pages = [self.stack.widget(i) for i in range(self.stack.count())]
+        from pylemetrics.presentation.accessibility import contrast
+        display=self.menuBar().addMenu('Display')
+        high_contrast=display.addAction('High contrast');high_contrast.setCheckable(True);high_contrast.toggled.connect(contrast)
+        self.high_contrast_action=high_contrast
         if service:
             toolbar = self.addToolBar("Project")
             toolbar.setMovable(False)
@@ -198,6 +202,7 @@ class MainWindow(QMainWindow):
                 self.stack.removeWidget(current);current.deleteLater();self.stack.insertWidget(index,original)
         self.setup_workspace=None;self.report_workspace=None;self.protocol_workspace=None
         self.live_workspace=None;self.readings_workspace=None
+        self.analysis_workspace=None;self.results_workspace=None;self.import_workspace=None
         self.active_banner.setText("No active test | No reminders while closed")
         self.project_label.setText("No project open | No live test")
         self.setWindowTitle("PyleMetrics - development preview")
@@ -238,60 +243,83 @@ class MainWindow(QMainWindow):
         self.stack.insertWidget(index,widget)
 
     def show_project(self):
+        self.setUpdatesEnabled(False)
+        self.stack.layout().setEnabled(False)
+        try:self.populate_project()
+        finally:
+            self.stack.layout().setEnabled(True)
+            self.setUpdatesEnabled(True)
+
+    def populate_project(self):
         self.setup_workspace=SetupWorkspace(self.service)
         self.setup_workspace.refresh()
-        self.report_workspace=ReportWorkspace(self.service)
-        self.report_workspace.refresh()
-        self.protocol_workspace=ProtocolWorkspace(self.service)
-        pages=[(3,self.setup_workspace),(4,self.protocol_workspace),(9,self.report_workspace)]
-        if self.service.assessments:
+        self.report_workspace=None;self.protocol_workspace=None;self.live_workspace=None;self.readings_workspace=None
+        self.analysis_workspace=None;self.results_workspace=None;self.import_workspace=None
+        if self.service.live and not self.service.live.engine:self.service.live.discover()
+        scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(self.setup_workspace);self.replace_page(3,scroll)
+        self.nav.setCurrentRow(3)
+        self.stack.setCurrentIndex(3)
+        project=self.service.records('project');self.project_name=project[0]['data']['name'] if project else 'Project setup incomplete'
+        self.project_label.setText(self.project_name+' | No live test');self.project_label.setToolTip(self.service.path)
+        self.setWindowTitle('PyleMetrics - '+self.project_name)
+        self.statusBar().showMessage('Project open for writing | Durable records | Live capture available for configured tests')
+        from pylemetrics.presentation.accessibility import label_forms
+        label_forms(self.setup_workspace)
+
+    def ensure_project_page(self,index):
+        """Build only the requested native workspace; clocks remain application-owned."""
+        widget=None
+        if index==9 and self.report_workspace is None:
+            self.report_workspace=ReportWorkspace(self.service);widget=self.report_workspace
+        elif index==4 and self.protocol_workspace is None:
+            self.protocol_workspace=ProtocolWorkspace(self.service);widget=self.protocol_workspace
+        elif index==8 and self.service.assessments and self.results_workspace is None:
             from pylemetrics.presentation.results_workspace import ResultsWorkspace
             self.results_workspace=ResultsWorkspace(self.service)
-            pages.append((8,self.results_workspace))
-        if self.service.analysis:
+            widget=self.results_workspace
+        elif index==7 and self.service.analysis and self.analysis_workspace is None:
             from pylemetrics.presentation.analysis_workspace import AnalysisWorkspace
             self.analysis_workspace=AnalysisWorkspace(self.service)
-            pages.append((7,self.analysis_workspace))
-        if self.service.live:
-            if not self.service.live.engine:self.service.live.discover()
-            self.live_workspace=LiveWorkspace(self.service.live);self.readings_workspace=ReadingsWorkspace(self.service.live)
-            pages.append((5,self.live_workspace))
+            widget=self.analysis_workspace
+        elif index==5 and self.service.live and self.live_workspace is None:
+            self.live_workspace=LiveWorkspace(self.service.live);widget=self.live_workspace
+        elif index==6 and self.service.live and self.readings_workspace is None:
+            self.readings_workspace=ReadingsWorkspace(self.service.live)
             if self.service.imports:
                 tabs=QTabWidget();tabs.addTab(self.readings_workspace,'Captured readings')
                 self.import_workspace=ImportWorkspace(self.service)
                 import_scroll=QScrollArea();import_scroll.setWidgetResizable(True);import_scroll.setWidget(self.import_workspace)
                 tabs.addTab(import_scroll,'Historical import')
-                pages.append((6,tabs))
-            else:pages.append((6,self.readings_workspace))
-        for index,widget in pages:
+                widget=tabs
+            else:widget=self.readings_workspace
+        if widget is not None:
             scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(widget)
             self.replace_page(index,scroll)
-        self.refresh_project_pages()
-        self.nav.setCurrentRow(3)
-        self.stack.setCurrentIndex(3)
-        project=self.service.records("project")
-        name=project[0]["data"]["name"] if project else "Project setup incomplete"
-        self.project_name=name
-        self.project_label.setText(name+" | No live test")
-        self.project_label.setToolTip(self.service.path)
-        self.setWindowTitle("PyleMetrics - "+name)
-        self.statusBar().showMessage("Project open for writing | Durable records | Live capture available for configured tests")
+            from pylemetrics.presentation.accessibility import label_forms
+            label_forms(widget)
 
     def refresh_project_pages(self):
         for index,title,kinds in ((1,"Project overview",None),(2,"Piles & Tests",("pile","test")),(10,"Equipment & Calibration",("equipment","calibration","gauges")),(11,"Audit & Files",())):
             page=QWidget();layout=QVBoxLayout(page)
             label=QLabel(title);label.setObjectName("title");layout.addWidget(label)
             layout.addWidget(QLabel("Saved project records | Active-test status remains visible in the top banner"))
-            records=self.service.records()
+            records=self.service.record_headers()
             if index==11:
-                lines=[f"Activity {a['seq']}: {a['kind']} / {a['author']} / {a['entered_at']} / {a['reason']}" for a in self.service.activity_options()]
+                lines=[f"Activity {a['seq']}: {a['kind']} / {a['author']} / {a['entered_at']} / {a['reason']}" for a in self.service.activity_options(200)]
+                layout.addWidget(QLabel('Latest 200 activities. Older cutoffs are available by page in Reports.'))
                 lines += ["Evidence: "+a["name"]+" / SHA256 "+a["sha256"] for a in self.service.attachments()]
                 attach=QPushButton("Attach evidence file");attach.clicked.connect(self.attach_evidence);layout.addWidget(attach)
             else:
                 lines=[f"{r['kind'].title()}: {r['data']['name']} / v{r['version']} / {r['entered_at']}" for r in records if kinds is None or r["kind"] in kinds]
                 edit=QPushButton("Open setup forms");edit.clicked.connect(lambda:self.nav.setCurrentRow(3));layout.addWidget(edit)
-            for line in lines:
-                item=QLabel(line);item.setWordWrap(True);layout.addWidget(item)
+            listing=QTableWidget(0,1);listing.setHorizontalHeaderLabels(['Saved records / evidence']);listing.setAccessibleName(title+' saved records')
+            listing.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+            page_number=QSpinBox();page_number.setRange(1,max(1,(len(lines)+199)//200));page_number.setAccessibleName(title+' page, 200 records per page')
+            def populate_page(value,table=listing,entries=lines):
+                rows=entries[(value-1)*200:value*200];table.setRowCount(len(rows))
+                for row,line in enumerate(rows):table.setItem(row,0,QTableWidgetItem(line))
+                table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+            page_number.valueChanged.connect(populate_page);populate_page(1);layout.addWidget(page_number);layout.addWidget(listing)
             if not lines:layout.addWidget(QLabel("No records yet"))
             layout.addStretch()
             scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(page)
@@ -319,6 +347,7 @@ class MainWindow(QMainWindow):
 
     def route_changed(self,index):
         if self.service and self.service.path and self.setup_workspace:
+            self.ensure_project_page(index)
             if index in (1,2,10,11):self.refresh_project_pages()
             if index==9:self.report_workspace.refresh()
             if index==4:self.protocol_workspace.refresh_links()
@@ -334,10 +363,10 @@ class MainWindow(QMainWindow):
                 if key not in self.seen_jobs:
                     self.seen_jobs.add(key)
                     self.statusBar().showMessage("Background job "+result["status"]+": "+str(result.get("error",result.get("result",""))))
-                    if self.report_workspace and self.service.path:self.report_workspace.refresh()
-        if not self.service.path or not self.service.live or not self.live_workspace:return
+                    if self.report_workspace and self.service.path and self.nav.currentRow()==9:self.report_workspace.refresh()
+        if not self.service.path or not self.service.live:return
         try:
-            self.service.live.pulse();view=self.live_workspace.refresh()
+            self.service.live.pulse();view=self.live_workspace.refresh() if self.live_workspace else self.service.live.view()
             self.project_label.setText(self.project_name+(" | Active attended test" if view.get("active") else " | Recovery required" if self.service.live.pending else " | No active test"))
             self.active_banner.setText(view["banner"]+(" | Stage "+view.get("stage_elapsed","--")+" | Overall "+view.get("overall_elapsed","--")+" | Next "+view.get("countdown","--") if "stage" in view else "")+(" | "+view["next_due"]["status"] if view.get("next_due") else "")+(" | Turnaround OVERRUN" if view.get("turnaround",{} ) and view["turnaround"].get("exceeded") else "")+(" | "+view["uncertainty"] if view.get("uncertainty") else ""))
         except Exception as error:self.active_banner.setText("Live refresh/save issue: "+str(error)+" | Entered observations are retained")

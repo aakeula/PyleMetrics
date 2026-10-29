@@ -59,7 +59,7 @@ def render_setup_pdf(serialized):
             # Setup reports cite the import cutoff; the dedicated provider owns its rows.
             source=record['data']['source']
             story.extend([heading,record_id,paragraph(f"Historical source: {source['name']} / SHA256 {source['sha256']}"),
-                          paragraph(f"{len(record['data']['rows'])} reviewed source rows. Detailed cells, decisions and amendments are in the historical import activity report."),Spacer(1,5*mm)])
+                          paragraph(f"{record['data'].get('row_count',len(record['data'].get('rows',[])))} reviewed source rows. Detailed cells, decisions and amendments are in the historical import activity report."),Spacer(1,5*mm)])
             continue
         rows=[[paragraph("Field"),paragraph("Saved value")]]
         for key,value in record["data"].items():

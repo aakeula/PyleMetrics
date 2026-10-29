@@ -22,7 +22,7 @@ def analysis_smoke(app,window,service,folder):
     point=next(p for p in workspace.canvas.hit if p[2]=='synthetic-s5-r2')
     QTest.mouseClick(workspace.canvas,Qt.MouseButton.LeftButton,pos=QPoint(round(point[0]),round(point[1])));app.processEvents()
     assert workspace.rows.item(workspace.rows.currentRow(),0).text()=='synthetic-s5-r2'
-    assert 'source_record' in workspace.details.toPlainText() and '0.616' in workspace.details.toPlainText()
+    assert 'Source reference:' in workspace.details.text() and '0.616' in workspace.details.text()
     # Reviewed direct override is an explicit new analysis revision.
     workspace.tabs.setCurrentIndex(0);workspace.reading.setCurrentIndex(workspace.reading.findData('synthetic-s2-r2'))
     workspace.group.setCurrentIndex(workspace.group.findData('2'));workspace.review_reason.setText('SYNTHETIC reviewed first-cycle comparison');workspace.override_direct()

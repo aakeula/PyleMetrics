@@ -1,5 +1,6 @@
 """Native live entry and timing DTOs. Qt refresh is never the authoritative clock."""
 from PySide6.QtCore import Qt,QDateTime,QTimeZone
+from PySide6.QtGui import QShortcut,QKeySequence
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QGridLayout,QFormLayout,QLabel,QLineEdit,
     QComboBox,QPushButton,QCheckBox,QGroupBox,QDateTimeEdit,QMessageBox,QTableWidget,QTableWidgetItem,QHeaderView,QSpinBox,QApplication)
 
@@ -18,15 +19,22 @@ class ReadingsWorkspace(QWidget):
         self.table.setHorizontalHeaderLabels(("ID / correction of","Stage / slot","Acquired UTC","Entered UTC","Raw gauges / excluded","Actual kN / pressure","Mean / spread mm","Warnings"))
         self.table.setMinimumHeight(260);self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents);layout.addWidget(self.table)
-        self.rows=[]
-    def refresh(self):
-        self.rows=self.live.readings();self.table.setRowCount(len(self.rows))
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        for col,width in enumerate((280,110,190,190,240,170,170,300)):self.table.setColumnWidth(col,width)
+        self.table.setWordWrap(False);layout.addWidget(self.table)
+        self.rows=[];self.page=QSpinBox();self.page.setMinimum(1);self.page.setAccessibleName('Readings page, 200 records per page')
+        self.page.valueChanged.connect(self.refresh);self.page_label=QLabel()
+        paging=QHBoxLayout();paging.addWidget(self.page_label);paging.addWidget(self.page);layout.addLayout(paging)
+    def refresh(self,*unused):
+        count=self.live.reading_count();self.page.blockSignals(True);self.page.setMaximum(max(1,(count+199)//200));self.page.blockSignals(False)
+        self.page_label.setText(f'{count} saved observations / page {self.page.value()} of {self.page.maximum()}')
+        self.rows=self.live.readings((self.page.value()-1)*200,200);self.table.setRowCount(len(self.rows))
         for index,row in enumerate(self.rows):
             values=(row["id"]+" / "+str(row["supersedes"]),f"{row['stage']} / {row['slot']}",row["acquired_at"],row["entered_at"],
                 f"{row['raw']} {row['gauge_unit']} / {row['excluded']}",f"{row['actual_load_kn']} / {row['pressure_raw']} {row['pressure_unit']}",
                 f"{row['mean_mm']} / {row['spread_mm']}","; ".join(row["warnings"]))
-            for col,value in enumerate(values):self.table.setItem(index,col,QTableWidgetItem(str(value)))
+            for col,value in enumerate(values):
+                item=QTableWidgetItem(str(value));item.setToolTip(str(value));self.table.setItem(index,col,item)
 
 class LiveWorkspace(QWidget):
     def __init__(self,live):
@@ -75,6 +83,7 @@ class LiveWorkspace(QWidget):
         entry.addRow("Gauge exclusion reason",self.exclusion_reason);entry.addRow("Notes / delayed-entry or correction reason",self.notes);capture_layout.addLayout(entry)
         save_row=QHBoxLayout();self.save_button=QPushButton("Save observation durably (Ctrl+Enter)");self.save_button.setAutoDefault(False);self.save_button.setShortcut("Ctrl+Return");self.save_button.clicked.connect(self.save)
         new=QPushButton("New / additional observation");new.clicked.connect(self.new_entry);save_row.addWidget(self.save_button);save_row.addWidget(new);capture_layout.insertLayout(1,save_row)
+        self.keypad_save=QShortcut(QKeySequence('Ctrl+Enter'),self);self.keypad_save.activated.connect(self.save_button.click)
         self.entered=QLabel("Nothing saved");self.entered.setWordWrap(True);capture_layout.insertWidget(2,self.entered);layout.addWidget(self.capture_group)
         missed=QPushButton("Mark selected overdue slot missed (notes required)");missed.clicked.connect(self.mark_missed);capture_layout.addWidget(missed)
         self.actions=QGroupBox("Operator-confirmed physical actions - no pump control");action_form=QFormLayout(self.actions)
@@ -97,6 +106,7 @@ class LiveWorkspace(QWidget):
         self.history=ReadingsWorkspace(live);layout.addWidget(self.history)
         correct=QPushButton("Correct selected observation (preserve original)");correct.clicked.connect(self.correct);layout.addWidget(correct)
         self.refresh_options();self.configure();self.refresh()
+        for control,name in ((self.gauge_unit,'Gauge input units'),(self.load_unit,'Actual load units'),(self.pressure_unit,'Measured pressure units'),(self.exclusion_reason,'Gauge exclusion or missing channel reason'),(self.action_choice,'Observed physical action'),(self.prealert,'Pre-alert seconds'),(self.lease_hours,'Bounded sleep request hours')):control.setAccessibleName(name)
 
     def refresh_options(self):
         options=self.live.start_options()
@@ -179,6 +189,7 @@ class LiveWorkspace(QWidget):
             pressure=self.pressure.text() or None,pressure_unit=self.pressure_unit.currentText(),notes=self.notes.text(),supersedes=self.supersedes)
 
     def save(self):
+        if not self.save_button.isEnabled():return False
         self.save_button.setEnabled(False)
         try:
             row=self.live.capture(self.request(),self.token)

@@ -10,6 +10,7 @@ def normalize(source, annotations=None):
     if source['kind']=='execution':
         events=data['events']; configuration=data['configuration']
         observations=[e['observation'] for e in events if e.get('observation')]
+        observation_order={r['id']:index for index,r in enumerate(observations)}
         superseded={r.get('supersedes') for r in observations}
         targets={e['stage']:e for e in events if e['kind']=='target_reached'}
         completed={e['stage'] for e in events if e['kind'] in ('peak_observation_complete','load_change_begun','unloading_begun','inter_cycle_rest','complete')}
@@ -20,7 +21,7 @@ def normalize(source, annotations=None):
             effective=[r for r in members if r['id'] not in superseded]
             complete=bool(anchor) and i in completed and all(any(r.get('slot')==slot and r.get('mean_mm') is not None for r in effective) for slot in range(len(anchor.get('resolved_offsets') or [])))
             group=dict(id=str(i),cycle=s['cycle'],branch=s['branch'],target_kn=level_key(s['target_kn']),complete=complete,physically_closed=i in completed,
-                       anchor_utc=stamp['utc'] if stamp else None,order_hint=min((observations.index(r) for r in members),default=len(observations)+i))
+                       anchor_utc=stamp['utc'] if stamp else None,order_hint=min((observation_order[r['id']] for r in members),default=len(observations)+i))
             groups.append(group)
             if anchor:
                 for slot,seconds in enumerate(anchor.get('resolved_offsets') or []):
@@ -65,12 +66,14 @@ class AnalysisService:
         self.projects=projects;self.exporter=exporter
 
     def sources(self):
-        return [r for r in self.projects.records() if r['kind'] in ('execution','historical_import')]
+        return [r for r in self.projects.record_headers() if r['kind'] in ('execution','historical_import')]
 
     def records(self):return self.projects.records('analysis')
 
     def source(self,identity):
-        return next(r for r in self.sources() if r['id']==identity)
+        record=self.projects.record(identity)
+        if record['kind'] not in ('execution','historical_import'):raise ValueError('Select an execution or historical import')
+        return record
 
     def assignments(self,identity):
         """Unconfirmed one-row groups; no inferred physical cycles or dates."""
@@ -81,7 +84,7 @@ class AnalysisService:
 
     def dependencies(self,source):
         # Conservative setup cutoff: any setup amendment invalidates review freshness.
-        deps={r['id']:r['version'] for r in self.projects.records() if r['kind'] in ('project','pile','test','protocol','gauges','calibration','equipment')}
+        deps={r['id']:r['version'] for r in self.projects.record_headers() if r['kind'] in ('project','pile','test','protocol','gauges','calibration','equipment')}
         deps[source['id']]=source['version']
         return deps
 
@@ -108,7 +111,7 @@ class AnalysisService:
         return self.projects.require().save('analysis',result,author.strip(),entity_id,expected_version,reason,now,now,project['data']['timezone'])
 
     def freshness(self,data):
-        current={r['id']:r['version'] for r in self.projects.records()}
+        current={r['id']:r['version'] for r in self.projects.record_headers()}
         changed=[f'{identity}: saved v{version}, current v{current.get(identity,"missing")}' for identity,version in data['dependencies'].items() if current.get(identity)!=version]
         return dict(stale=bool(changed),changes=changed,policy='Any source or saved setup amendment requires a new reviewed analysis revision')
 
@@ -124,4 +127,4 @@ class AnalysisService:
         self.projects.require().export_bytes(data,destination)
 
     def report_options(self):
-        return [r for r in self.projects.reports() if json.loads(r['snapshot']).get('report_type')=='analysis']
+        return [r for r in self.projects.report_headers() if r['report_type']=='analysis']
