@@ -189,9 +189,10 @@ def test_schema3_migration_keeps_legacy_reports(reports):
     import sqlite3
     from pylemetrics.infrastructure.project_store import atomic_write
     s,activity,folder=reports;identity=s.generate_report(activity);before=Path(s.report_path(identity)).read_bytes();path=Path(s.path);s.close()
-    db=sqlite3.connect(path/'project.sqlite');db.execute('DROP TABLE report_artifacts');db.execute('DELETE FROM schema_migrations WHERE version=4');db.execute('PRAGMA user_version=3');db.commit();db.close()
+    db=sqlite3.connect(path/'project.sqlite');db.execute('DROP TABLE report_artifacts');db.execute('DELETE FROM schema_migrations WHERE version>=4');db.execute('PRAGMA user_version=3');db.commit();db.close()
     manifest=json.loads((path/'manifest.json').read_text());manifest['schema_version']=3;atomic_write(path/'manifest.json',json.dumps(manifest).encode())
-    s.open(path);assert s.require().db.execute('PRAGMA user_version').fetchone()[0]==4
+    from pylemetrics.infrastructure.project_store import SCHEMA_VERSION
+    s.open(path);assert s.require().db.execute('PRAGMA user_version').fetchone()[0]==SCHEMA_VERSION
     assert list((path/'backups').glob('pre-migration-*.zip')) and Path(s.report_path(identity)).read_bytes()==before
     assert s.report_formats(identity)==['pdf']
 

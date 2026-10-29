@@ -24,7 +24,7 @@ def import_smoke(app,window,service,folder,paths):
     service.imports.export(workspace.preview,'xlsx',folder/'excluded.xlsx');service.imports.export(workspace.preview,'csv',folder/'excluded.csv')
     for format in ('csv','xlsx'):service.imports.save_template(format,folder/('template.'+format))
     workspace.review.setText('Synthetic identity, ULT labels, field/chart discrepancy and pressure direction reviewed; target is saved synthetic test')
-    workspace.uncertainty.setText('Synthetic real dates unavailable; no absolute chronology asserted');workspace.confirm.setChecked(True);workspace.commit()
+    workspace.uncertainty.setText('Synthetic real dates unavailable; no absolute chronology asserted');workspace.confirm.setChecked(True);workspace.commit();wait()
     assert len(service.records('historical_import'))==1 and not service.records('execution')
     workspace.view_saved();assert workspace.preview and workspace.token is None
     assert service.live.engine is None and service.live.pending is None

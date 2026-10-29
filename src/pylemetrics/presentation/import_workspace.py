@@ -138,7 +138,7 @@ class ImportWorkspace(QWidget):
 
     def validate(self):
         try:
-            config,options=self.inputs();options['_existing']=self.imports.existing();versions=[(r['id'],r['version']) for r in options['_existing']]
+            config,options=self.inputs();options['_existing']=self.imports.duplicate_context();versions=[(r['id'],r['version']) for r in options['_existing']]
             signature=self.input_signature();source=self.source;adapter=self.adapter.currentText();amendments=json.loads(json.dumps(self.amendments));decisions=json.loads(json.dumps(self.decisions))
             def ready(preview):
                 preview['existing_versions']=versions;self.preview=preview;self.signature=signature;self.token=self.imports.remember(preview,self.path);self.first_row.setMaximum(len(preview['rows']));self.show_preview()
@@ -182,24 +182,27 @@ class ImportWorkspace(QWidget):
     def commit(self):
         try:
             if self.busy or self.signature!=self.input_signature():raise ValueError('Validate the current mapping/settings before importing')
-            saved=self.imports.commit(self.token,self.test.currentData(),self.author.text(),self.review.text(),self.uncertainty.text(),self.confirm.isChecked())
-            self.token=None;self.refresh_saved();self.feedback.setText('SAVED historical import '+saved['id']+'. No live clocks or physical events created. Summary PDF is available below and in Reports.')
+            work,publish=self.imports.commit_tasks(self.token,self.test.currentData(),self.author.text(),self.review.text(),self.uncertainty.text(),self.confirm.isChecked())
+            def ready(prepared):
+                saved=publish(prepared)
+                self.token=None;self.refresh_saved();self.feedback.setText('SAVED historical import '+saved['id']+'. No live clocks or physical events created. Summary PDF is available below and in Reports.')
+            self.run(work,ready)
         except Exception as error:self.fail(error)
 
     def refresh_saved(self):
         self.saved.clear()
-        for row in self.imports.existing():self.saved.addItem(row['data']['name']+' / v'+str(row['version']),row['id'])
+        for row in self.imports.headers():self.saved.addItem(row['data']['name']+' / v'+str(row['version']),row['id'])
 
     def saved_rows(self):
         self.saved_key.clear()
-        record=next((r for r in self.imports.existing() if r['id']==self.saved.currentData()),None)
+        record=self.service.record(self.saved.currentData()) if self.saved.currentData() else None
         if record:
             for row in record['data']['rows']:self.saved_key.addItem(row['key']+' / '+row['status'],row['key'])
 
     def view_saved(self):
         try:
             if self.busy:raise ValueError('Wait for the import task to finish')
-            record=next(r for r in self.imports.existing() if r['id']==self.saved.currentData())
+            record=self.service.record(self.saved.currentData())
             self.preview=record['data'];self.token=None;self.signature=None;self.first_row.setMaximum(len(self.preview['rows']));self.show_preview()
             self.feedback.setText('Saved source review v'+str(record['version'])+' loaded. Select a row for original cells; use saved-row amendment controls for corrections.')
         except Exception as error:self.fail(error)

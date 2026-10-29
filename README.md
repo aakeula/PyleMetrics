@@ -1,6 +1,12 @@
 # PyleMetrics
 
-Stage 8 development preview: a native offline Windows desktop workspace with managed projects, protocols, live capture, historical import, traceable curves, configured criteria/review and paired printable PDF/XLSX reports. Field and complete templates share an immutable snapshot, numeric native charts, cached arithmetic, issue identity and a searchable register. No universal acceptance limits or exact capacity model is supplied. Production field qualification remains deferred. Diagnostics are clearly synthetic.
+Stage 9 development preview (0.9.0): a native offline Windows desktop workspace with managed projects, protocols, live capture, historical import, traceable curves, configured criteria/review and paired printable PDF/XLSX reports. Operator hardening adds paged histories, accessible form labels, keypad saves, a calendar planning time control, high contrast, compact durable event storage and streamed backup/restore. No universal acceptance limits or exact capacity model is supplied. Production field qualification remains deferred. Diagnostics are clearly synthetic.
+
+Stage 9: [Operator guide](Docs/user/stage9_operator_guide.md) · [Limitations](Docs/user/limitations.md) · [Acceptance matrix](Docs/implementation/acceptance_matrix.md) · [Verification record](Docs/implementation/stages/prompt-9.md).
+
+Native operator diagnostic (NEW directory): `.venv/Scripts/python.exe -m pylemetrics --operator-smoke output/my-stage9-audit`. Reference workload qualification: `.venv/Scripts/python.exe tools/qualify_stage9.py output/my-stage9-reference`; this creates a large synthetic project and 1 GiB of evidence. Bulk fixture seeding is separate from measured individual saves. Interrupted seeding can resume with the same folder and `--resume`.
+
+After seeding, run `tools/qualify_stage9_ui.py output/my-stage9-reference` with the venv Python for native first-visible/report timings. `tools/qualify_stage9_background.py output/my-stage9-reference` exercises actual full-workload backup/restore with concurrent captures. Run timing checks on an idle workstation; each writes ignored evidence and preserves earlier backup destinations. The final recorded reading page took 1.55 s, a 1,000-reading report 13.03 s; cold evidence verification and one backup-save outlier remain [documented limitations](Docs/user/limitations.md).
 
 [Live capture quick start](Docs/user/stage4_quick_start.md) · [Protocol quick start](Docs/user/stage3_quick_start.md) · [Project format](Docs/architecture/project_format.md)
 

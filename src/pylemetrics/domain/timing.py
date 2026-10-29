@@ -81,6 +81,7 @@ class PhysicalState:
         self.cycle=0
         self.stage=0
         self.events=[]
+        self.event_ids=set()
         self.peak=None
         self.unloading=None
         self.anchor=None
@@ -99,7 +100,7 @@ class PhysicalState:
         if not event.note.strip(): raise ValueError("Operator event note / attribution is required")
         if event.stamp.utc.utcoffset() is None or not is_valid_stamp(event.stamp):
             raise ValueError("Invalid clock stamp")
-        if any(e.id==event.id for e in self.events): raise ValueError("Duplicate event ID")
+        if event.id in self.event_ids: raise ValueError("Duplicate event ID")
         if self.state in ("complete","aborted") and event.kind!="observation": raise ValueError("Execution has ended")
         if self.events:
             previous=self.events[-1].stamp
@@ -172,6 +173,7 @@ class PhysicalState:
             # Preserve original physical anchors. Uncertain elapsed/deadlines stay labelled.
             self.state=self.resume_state or "ready"
         self.events.append(event)
+        self.event_ids.add(event.id)
 
 def is_valid_stamp(stamp):
     return bool(stamp.session) and isfinite_number(stamp.monotonic)

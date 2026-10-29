@@ -200,7 +200,7 @@ def test_native_project_actions_and_save_as_cancel(service,tmp_path,monkeypatch)
     window.recent_projects();assert service.path==path
     # Cancellation never creates a report copy or changes the report register.
     report=service.generate_report(service.activities()[0]['id'])
-    window.report_workspace.refresh()
+    window.nav.setCurrentRow(9);window.report_workspace.refresh()
     monkeypatch.setattr(QFileDialog,'getSaveFileName',lambda *a,**k:('', ''))
     window.report_workspace.save_as()
     assert len(service.reports())==1

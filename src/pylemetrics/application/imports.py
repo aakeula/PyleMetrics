@@ -17,6 +17,8 @@ class ImportService:
     def read(self,path):return self.files.read(path)
     def default_mapping(self,source,adapter,sheet=None):return mapping(source,adapter,sheet)
     def existing(self):return self.projects.records('historical_import')
+    def headers(self):return self.projects.record_headers('historical_import')
+    def duplicate_context(self):return self.projects.require().import_duplicate_index()
 
     def preview(self,source,adapter,config,options,amendments=None,decisions=None):
         """Pure work against captured inputs; safe to run on the import worker."""
@@ -128,31 +130,40 @@ class ImportService:
                     amendments=amendments,decisions=decisions,method_version=METHOD,physical_events=[],standard_conformity='not evaluated')
 
     def prepare(self,source,adapter,config,options,amendments=None,decisions=None):
-        options=dict(options,_existing=self.existing())
+        options=dict(options,_existing=self.duplicate_context())
         result=self.preview(source,adapter,config,options,amendments,decisions)
-        result['existing_versions']=[(r['id'],r['version']) for r in self.existing()]
+        result['existing_versions']=[(r['id'],r['version']) for r in self.headers()]
         return result
 
     def remember(self,preview,path):
         token=str(uuid4());self.previews.clear();self.previews[token]=(deepcopy(preview),str(path));return token
 
     def commit(self,token,test_id,author,review_note,uncertainty_note='',settings_confirmed=False):
+        work,publish=self.commit_tasks(token,test_id,author,review_note,uncertainty_note,settings_confirmed)
+        return publish(work())
+
+    def commit_tasks(self,token,test_id,author,review_note,uncertainty_note='',settings_confirmed=False):
         store=self.projects.require()
         if token not in self.previews:raise ValueError('Preview expired; validate again')
-        preview,path=deepcopy(self.previews[token])
+        frozen,path=self.previews[token]
         if not author.strip() or not review_note.strip():raise ValueError('Operator and discrepancy review acknowledgement required')
         if not settings_confirmed:raise ValueError('Confirm mapped identity, units, gauge convention and calibration before import')
         if not any(t['id']==test_id for t in self.projects.records('test')):raise ValueError('Select a saved target test; source identity is not silently adopted')
-        if any(r['status']=='duplicate unresolved' for r in preview['rows']):raise ValueError('Resolve each duplicate explicitly')
-        if not any(r['status']=='accepted' for r in preview['rows']):raise ValueError('No valid included rows')
-        if any(r['status']=='accepted' and not r.get('acquired_at') for r in preview['rows']) and not uncertainty_note.strip():
-            raise ValueError('Record explicit historical chronology uncertainty or amend with real dates')
-        self.files.verify(path,preview['source']['sha256'])
-        preview.update(test_id=test_id,author=author.strip(),review_note=review_note,uncertainty_note=uncertainty_note,
+        def work():
+            preview=deepcopy(frozen)
+            if any(r['status']=='duplicate unresolved' for r in preview['rows']):raise ValueError('Resolve each duplicate explicitly')
+            if not any(r['status']=='accepted' for r in preview['rows']):raise ValueError('No valid included rows')
+            if any(r['status']=='accepted' and not r.get('acquired_at') for r in preview['rows']) and not uncertainty_note.strip():
+                raise ValueError('Record explicit historical chronology uncertainty or amend with real dates')
+            self.files.verify(path,preview['source']['sha256'])
+            preview.update(test_id=test_id,author=author.strip(),review_note=review_note,uncertainty_note=uncertainty_note,
                        settings_confirmed=True,entered_at=datetime.now(timezone.utc).isoformat(),name=preview['name']+' / '+token[:8])
-        result=store.import_batch(path,preview,author.strip(),token,preview['existing_versions'])
-        del self.previews[token]
-        return result
+            return store.prepare_import(path,preview,author.strip(),token,preview['existing_versions'])
+        def publish(prepared):
+            result=store.publish_import(prepared)
+            self.previews.pop(token,None)
+            return result
+        return work,publish
 
     def amend(self,batch_id,row_key,changes,author,reason):
         store=self.projects.require();batch=next(b for b in self.existing() if b['id']==batch_id)

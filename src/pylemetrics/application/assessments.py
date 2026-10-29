@@ -28,7 +28,7 @@ class AssessmentService:
 
     def context(self,analysis):
         data=analysis['data'];source=data['source'];captured=source['data']
-        activity=self.projects.require().activity(self.projects.latest_activity(analysis['id'],analysis['version']))
+        activity=self.projects.require().activity(self.projects.latest_activity(analysis['id'],analysis['version']),scoped=True)
         records=activity['snapshot']['records']
         test_id=(captured['configuration']['test_id'] if source['kind']=='execution' else captured['test_id'])
         test=next((r for r in records if r['kind']=='test' and r['id']==test_id),None)

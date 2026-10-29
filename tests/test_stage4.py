@@ -234,7 +234,7 @@ def test_native_recovery_controls_and_persistent_banner(capture):
     clock.session='synthetic-restarted'
     app=QApplication.instance() or QApplication([])
     window=MainWindow(service);window.show_project();window.show();app.processEvents()
-    widget=window.live_workspace
+    window.nav.setCurrentRow(5);widget=window.live_workspace
     assert widget.recovery_note.isEnabled() and widget.recover_button.isEnabled()
     widget.author.setText('Synthetic recovery operator');widget.recovery_note.setText('Synthetic unchanged physical target; timing uncertain')
     widget.resume();window.refresh_live()

@@ -121,7 +121,7 @@ def live_smoke(app,window,service,destination):
     window.show_project();live=service.live
     live.start(protocol["id"],gauges["id"],service.records("calibration")[0]["id"],"Synthetic operator",True,"Synthetic allow excluded gauge with reason")
     live.action("target_reached","Synthetic actual peak target")
-    widget=window.live_workspace;widget.configure();window.nav.setCurrentRow(5)
+    window.nav.setCurrentRow(5);widget=window.live_workspace;widget.configure()
     for field,value in zip(widget.gauges,("10.1","10.2","10.3","10.4")):field.setText(value)
     widget.slot.setCurrentIndex(widget.slot.findData(0));widget.load.setText("300");widget.notes.setText("SYNTHETIC immediate observation")
     assert widget.save(),widget.feedback.text()

@@ -224,6 +224,8 @@ class ReportWorkspace(QWidget):
         layout=QVBoxLayout(self)
         self.activities=QComboBox();self.activities.setAccessibleName("Persisted activity cutoff")
         layout.addWidget(QLabel("Generate a report from a saved activity cutoff"));layout.addWidget(self.activities)
+        self.activity_page=QSpinBox();self.activity_page.setMinimum(1);self.activity_page.setAccessibleName('Activity page, latest first, 200 cutoffs per page')
+        self.activity_page.valueChanged.connect(self.refresh);layout.addWidget(self.activity_page)
         self.template=QComboBox();self.template.setAccessibleName('Report template and available formats')
         for label,value in [('Activity report (PDF)','activity'),('Field sheet (PDF + XLSX)','field'),('Complete test report (PDF + XLSX)','complete')]:self.template.addItem(label,value)
         layout.addWidget(self.template)
@@ -251,31 +253,30 @@ class ReportWorkspace(QWidget):
         self.feedback=QLabel();self.feedback.setWordWrap(True);layout.addWidget(self.feedback)
         self.rows=[]
 
-    def refresh(self):
+    def refresh(self,*unused):
         selected=self.activities.currentData()
         self.activities.clear()
-        for activity in self.service.activity_options():
+        self.activity_page.blockSignals(True);self.activity_page.setMaximum(max(1,(self.service.activity_count()+199)//200));self.activity_page.blockSignals(False)
+        for activity in self.service.activity_options(200,(self.activity_page.value()-1)*200):
             self.activities.addItem(f"{activity['seq']} / {activity['kind']} / {activity['entered_at']}",activity["id"])
         index=self.activities.findData(selected)
         if index>=0:self.activities.setCurrentIndex(index)
-        self.rows=self.service.reports()
+        self.rows=self.service.report_headers()
         self.filter_rows()
 
     def filter_rows(self):
         import json
         query=self.search.text().strip().casefold()
         def matches(r):
-            snapshot=json.loads(r['snapshot']);c=snapshot.get('content',{})
             terms=[str(r[k]) for k in ('id','activity_id','revision','status','created_at')]
-            terms += [snapshot.get('report_template','activity'),snapshot.get('report_type','setup')]
-            terms += [(c.get(k) or {}).get('data',{}).get('name','') for k in ('project','pile','test')]
+            terms += [r['template'],r['report_type'],*r['names']]
             return query in ' '.join(terms).casefold()
         self.filtered=[r for r in getattr(self,'rows',[]) if matches(r)]
         self.register.setRowCount(len(self.filtered))
         for row,record in enumerate(self.filtered):
             for col,key in enumerate(("created_at","activity_id","revision","status","id")):
                 self.register.setItem(row,col,QTableWidgetItem(str(record[key])))
-            self.register.setItem(row,5,QTableWidgetItem(json.loads(record['snapshot']).get('report_template','activity')))
+            self.register.setItem(row,5,QTableWidgetItem(record['template']))
             self.register.setItem(row,6,QTableWidgetItem(' / '.join(self.service.report_formats(record['id']))))
         if self.filtered:self.register.selectRow(0)
         self.update_formats()
