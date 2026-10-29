@@ -13,7 +13,7 @@ output_root.mkdir(exist_ok=True)
 # Each run uses a fresh directory and a working directory outside the source tree.
 # Keep its evidence for visual inspection; stale captures cannot satisfy this run.
 run = Path(tempfile.mkdtemp(prefix='frozen-audit-', dir=output_root))
-for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui'), ('--project-smoke', run/'project'), ('--protocol-smoke',run/'protocol'),('--live-smoke',run/'live'),('--import-smoke',run/'import'),('--analysis-smoke',run/'analysis'),('--assessment-smoke',run/'assessment')]:
+for flag, output in [('--spike', run/'spike'), ('--smoke', run/'ui'), ('--project-smoke', run/'project'), ('--protocol-smoke',run/'protocol'),('--live-smoke',run/'live'),('--import-smoke',run/'import'),('--analysis-smoke',run/'analysis'),('--assessment-smoke',run/'assessment'),('--report-smoke',run/'reports')]:
     result = subprocess.run([str(exe), flag, str(output)], cwd=run,
                             timeout=45, capture_output=True)
     assert result.returncode == 0, (flag, result.returncode, result.stderr)
@@ -67,6 +67,13 @@ assessment_text=' '.join(p.extract_text() for p in PdfReader(run/'assessment/ass
 assert 'Assessment and review activity' in assessment_text and '38.10' in assessment_text and '45.0' in assessment_text
 assert 'Not independently engineering-validated' in assessment_text and 'Procedural deviation, not geotechnical failure' in assessment_text
 print(f'Evidence: {run}')
+reporting=json.loads((run/'reports/result.json').read_text())
+assert reporting['reports']==2 and reporting['artifacts']==6 and reporting['captures']==7 and reporting['preview_pages']>0
+assert reporting['backup_restore']=='passed'
+from openpyxl import load_workbook
+wb=load_workbook(run/'reports/complete.xlsx',data_only=True)
+assert wb['Field Record']['K22'].value==38.1 and wb['Direct Loading']['B33'].value=='synthetic-s5-r2'
+assert 'Original gauge entries' in ' '.join(p.extract_text() for p in PdfReader(run/'reports/complete.pdf').pages)
 print('Frozen Qt/resources, 12 routes at three sizes, NumPy/PDF/XLSX: PASS')
 print('Frozen versioned protocols, schedule, PDF/CSV, backup/restore: PASS')
 print('Frozen live capture, background PDF, timing deviations and restart/backup recovery: PASS')

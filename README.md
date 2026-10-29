@@ -1,8 +1,10 @@
 # PyleMetrics
 
-Stage 7 development preview: a native offline Windows desktop workspace with managed projects, protocols, live capture, historical import, traceable curves and configured criteria/review. Versioned assessment separates execution, quality, adherence, performance, failure interpretation and local issue; deterministic comments and analyst edits remain distinct. No universal acceptance limits or exact capacity model is supplied. Production field qualification remains deferred. Diagnostics are clearly synthetic.
+Stage 8 development preview: a native offline Windows desktop workspace with managed projects, protocols, live capture, historical import, traceable curves, configured criteria/review and paired printable PDF/XLSX reports. Field and complete templates share an immutable snapshot, numeric native charts, cached arithmetic, issue identity and a searchable register. No universal acceptance limits or exact capacity model is supplied. Production field qualification remains deferred. Diagnostics are clearly synthetic.
 
 [Live capture quick start](Docs/user/stage4_quick_start.md) · [Protocol quick start](Docs/user/stage3_quick_start.md) · [Project format](Docs/architecture/project_format.md)
+
+Stage 8: [Field/complete reporting workflow](Docs/user/stage8_reports.md), [verification record](Docs/implementation/stages/prompt-8.md). Diagnostic: `.venv/Scripts/python.exe -m pylemetrics --report-smoke output/my-new-stage8-check`. Native Excel check: `./tools/check_report_excel.ps1 -Workbook output/my-new-stage8-check/complete.xlsx -Output output/my-new-stage8-check`.
 
 ## Launch on this workstation
 

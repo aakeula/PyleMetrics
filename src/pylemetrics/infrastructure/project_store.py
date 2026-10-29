@@ -12,7 +12,7 @@ import zipfile
 import re
 import time
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MAX_ARCHIVE_BYTES = 2 * 1024**3
 
 def now():
@@ -112,6 +112,10 @@ CREATE TABLE operations(id TEXT PRIMARY KEY, staged_path TEXT NOT NULL, final_pa
 CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
 """
 
+ARTIFACT_SCHEMA = """CREATE TABLE report_artifacts(report_id TEXT NOT NULL REFERENCES reports(id),
+ format TEXT NOT NULL, relative_path TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL,
+ PRIMARY KEY(report_id,format));"""
+
 def safe_relative(name):
     if not name or "\\" in name or ":" in name or name.startswith("/"):
         raise ValueError("Unsafe archive/project path")
@@ -172,7 +176,8 @@ class ProjectStore:
             db = sqlite3.connect(staging/"project.sqlite")
             try:
                 db.executescript(BASE_SCHEMA)
-                for table in ("revisions", "activities", "attachments", "reports"):
+                db.executescript(ARTIFACT_SCHEMA)
+                for table in ("revisions", "activities", "attachments", "reports", "report_artifacts"):
                     for operation in ("UPDATE", "DELETE"):
                         db.execute(f"CREATE TRIGGER immutable_{table}_{operation} BEFORE {operation} ON {table} BEGIN SELECT RAISE(ABORT, 'Immutable record'); END")
                 db.execute("INSERT INTO schema_migrations VALUES(1,?)", (now(),))
@@ -180,6 +185,7 @@ class ProjectStore:
                 db.execute("INSERT INTO schema_migrations VALUES(2,?)", (now(),))
                 db.execute("CREATE INDEX revision_kind ON revisions(kind,id,version)")
                 db.execute("INSERT INTO schema_migrations VALUES(3,?)", (now(),))
+                db.execute("INSERT INTO schema_migrations VALUES(4,?)", (now(),))
                 db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
                 db.commit()
             finally:
@@ -187,7 +193,7 @@ class ProjectStore:
             for name in ("objects/sha256", "reports", "staging", "backups"):
                 (staging/name).mkdir(parents=True, exist_ok=True)
             atomic_write(staging/"manifest.json", encode({"format":"pylemetrics", "schema_version":SCHEMA_VERSION,
-                         "project_id":str(uuid4()), "created_at":now(), "app_version":"0.5.0"}).encode())
+                         "project_id":str(uuid4()), "created_at":now(), "app_version":"0.8.0"}).encode())
             # Windows rename refuses an existing destination. No existing project is overwritten.
             publish_directory(staging, root)
         except Exception:
@@ -207,6 +213,14 @@ class ProjectStore:
                 self.db.execute("CREATE INDEX IF NOT EXISTS revision_kind ON revisions(kind,id,version)")
                 self.db.execute("INSERT INTO schema_migrations VALUES(3,?)",(now(),))
                 self.db.execute("PRAGMA user_version=3")
+            version=3
+        if version==3:
+            with self.db:
+                self.db.execute(ARTIFACT_SCHEMA.replace('CREATE TABLE','CREATE TABLE IF NOT EXISTS'))
+                for operation in ('UPDATE','DELETE'):
+                    self.db.execute(f"CREATE TRIGGER IF NOT EXISTS immutable_report_artifacts_{operation} BEFORE {operation} ON report_artifacts BEGIN SELECT RAISE(ABORT, 'Immutable record'); END")
+                self.db.execute("INSERT INTO schema_migrations VALUES(4,?)",(now(),))
+                self.db.execute("PRAGMA user_version=4")
 
     def close(self):
         if self.db is not None:
@@ -219,6 +233,13 @@ class ProjectStore:
         rows = self.db.execute(sql + (" WHERE kind=?" if kind else "") + " ORDER BY entered_at,id", (kind,) if kind else ()).fetchall()
         return [dict(row, data=json.loads(row["data"])) for row in rows]
 
+    def setup_history(self, versions):
+        result=[]
+        for identity,version in versions.items():
+            for row in self.db.execute("SELECT * FROM revisions WHERE id=? AND version<=? AND kind IN ('project','pile','test','equipment','calibration','gauges','protocol','criteria') ORDER BY version",(identity,version)):
+                result.append(dict(row,data=json.loads(row['data'])))
+        return result
+
     def _activity(self, kind, entity_id, version, author, reason, acquired, entered, zone):
         activity_id = str(uuid4())
         self.db.execute("INSERT INTO activities(id,kind,entity_id,entity_version,author,acquired_at,entered_at,timezone,reason,snapshot) VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -226,7 +247,9 @@ class ProjectStore:
         return activity_id
 
     def save(self, kind, data, author, entity_id, expected_version, reason, acquired, entered, zone):
-        self.recover()
+        # Report file publication is independent of durable observations/setup.
+        # A denied report destination must not block otherwise writable capture storage.
+        self.recover(include_reports=False)
         if not entity_id and kind == "project":
             entity_id = json.loads((self.root/"manifest.json").read_text(encoding="utf-8"))["project_id"]
         entity_id = entity_id or str(uuid4())
@@ -310,14 +333,23 @@ class ProjectStore:
         except Exception as error:
             raise OSError("File operation pending; reopen project to recover. " + str(error)) from error
 
-    def recover(self):
+    def recover(self,include_reports=True):
         for row in self.db.execute("SELECT * FROM operations").fetchall():
+            if not include_reports and row['kind'] in ('report','report_bundle'):continue
             payload = json.loads(row["payload"])
             expected = ("objects/sha256/"+row["sha256"] if row["kind"] == "attachment"
-                        else f"reports/{payload['id']}/setup.pdf" if row["kind"] == "report" else None)
+                        else f"reports/{payload['id']}/setup.pdf" if row["kind"] == "report"
+                        else f"reports/{payload['id']}/pending.zip" if row['kind']=='report_bundle' else None)
             if (row["final_path"] != expected
                     or not re.fullmatch(r"staging/[0-9a-f-]{36}", row["staged_path"])):
                 raise ValueError("Invalid staged operation paths")
+            if row['kind']=='report_bundle':
+                if not re.fullmatch(r'[0-9a-f-]{36}',payload['id']) or sorted(a['format'] for a in payload['artifacts'])!=['json','pdf','xlsx']:
+                    raise ValueError('Invalid bundle identity/formats')
+                for a in payload['artifacts']:
+                    filename='manifest.json' if a['format']=='json' else 'report.'+a['format']
+                    if a['relative_path']!=f"reports/{payload['id']}/{filename}" or not re.fullmatch(r'[0-9a-f]{64}',a['sha256']):
+                        raise ValueError('Invalid artifact path/hash')
             source, final = self.local_path(row["staged_path"]), self.local_path(row["final_path"])
             if not final.exists():
                 if not source.exists() or digest(source.read_bytes()) != row["sha256"]:
@@ -332,12 +364,31 @@ class ProjectStore:
                     self.db.execute("INSERT INTO attachments VALUES(?,?,?,?,?,?)", (payload["id"],payload["name"],row["sha256"],row["final_path"],payload["author"],payload["entered_at"]))
                     project = self.records("project")[0]
                     self._activity("attachment",payload["id"],1,payload["author"],"Evidence attached",payload["entered_at"],payload["entered_at"],project["data"]["timezone"])
-                elif row["kind"] == "report":
-                    self.db.execute("INSERT INTO reports VALUES(?,?,?,?,?,?,?,?)", (payload["id"],payload["activity_id"],payload["revision"],payload["status"],payload["snapshot"],row["final_path"],row["sha256"],payload["created_at"]))
+                elif row["kind"] in ("report", "report_bundle"):
+                    if row['kind']=='report_bundle':
+                        # The durable ZIP journal is retained until every artifact is materialized.
+                        with zipfile.ZipFile(final) as bundle:
+                            for item in payload['artifacts']:
+                                content=bundle.read(item['format'])
+                                if digest(content)!=item['sha256']:raise ValueError('Report bundle checksum mismatch')
+                                destination=self.local_path(item['relative_path'])
+                                if destination.exists():
+                                    if digest(destination.read_bytes())!=item['sha256']:raise ValueError('Immutable artifact conflict')
+                                else:atomic_write(destination,content)
+                        pdf=next(a for a in payload['artifacts'] if a['format']=='pdf')
+                        report_path,report_hash=pdf['relative_path'],pdf['sha256']
+                    else:report_path,report_hash=row['final_path'],row['sha256']
+                    self.db.execute("INSERT INTO reports VALUES(?,?,?,?,?,?,?,?)", (payload["id"],payload["activity_id"],payload["revision"],payload["status"],payload["snapshot"],report_path,report_hash,payload["created_at"]))
+                    for item in payload.get('artifacts',[]):
+                        self.db.execute('INSERT INTO report_artifacts VALUES(?,?,?,?)',(payload['id'],item['format'],item['relative_path'],item['sha256']))
                 else:
                     raise ValueError("Unknown staged operation")
                 self.db.execute("DELETE FROM operations WHERE id=?", (row["id"],))
             source.unlink(missing_ok=True)
+            if row['kind']=='report_bundle':
+                # Registration is already durable. Cleanup failure cannot undo successful issue.
+                try:final.unlink(missing_ok=True)
+                except OSError:pass
 
     def attach(self, source, author):
         self.recover()
@@ -362,23 +413,47 @@ class ProjectStore:
             raise ValueError("Report register changed; generate a new snapshot")
         report_id = identity["report_id"]
         payload = {"id":report_id,"activity_id":activity_id,"revision":revision,"status":status,"snapshot":snapshot,"created_at":now()}
-        self.stage(data,f"reports/{report_id}/setup.pdf","report",payload)
+        if isinstance(data,dict):
+            if set(data)!={'pdf','xlsx'}:raise ValueError('A report bundle requires both PDF and XLSX')
+            import io
+            buffer=io.BytesIO();payload['artifacts']=[]
+            with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as bundle:
+                for format,content in data.items():
+                    bundle.writestr(format,content)
+                    payload['artifacts'].append(dict(format=format,relative_path=f'reports/{report_id}/report.{format}',sha256=digest(content)))
+                manifest=encode(dict(report_id=report_id,snapshot_sha256=digest(snapshot.encode()),artifacts=payload['artifacts'])).encode()
+                bundle.writestr('json',manifest)
+            payload['artifacts'].append(dict(format='json',relative_path=f'reports/{report_id}/manifest.json',sha256=digest(manifest)))
+            self.stage(buffer.getvalue(),f'reports/{report_id}/pending.zip','report_bundle',payload)
+        else:self.stage(data,f"reports/{report_id}/setup.pdf","report",payload)
         return report_id
 
     def verify_files(self):
-        for row in self.attachments()+self.reports():
+        for row in self.managed_files():
             if digest(self.local_path(row["relative_path"]).read_bytes()) != row["sha256"]:
                 raise ValueError("Evidence/report checksum mismatch; preserve files and restore a verified backup")
 
-    def report_path(self, report_id):
-        row = next(r for r in self.reports() if r["id"] == report_id)
+    def artifact_rows(self):
+        if self.db.execute('PRAGMA user_version').fetchone()[0]<4:return []
+        return [dict(r) for r in self.db.execute('SELECT * FROM report_artifacts')]
+
+    def managed_files(self):return self.attachments()+self.reports()+self.artifact_rows()
+
+    def report_formats(self,report_id):
+        return [r['format'] for r in self.artifact_rows() if r['report_id']==report_id and r['format'] in ('pdf','xlsx')] or ['pdf']
+
+    def report_path(self, report_id, format='pdf'):
+        if format not in self.report_formats(report_id):raise ValueError('Format unavailable for this registered report')
+        row = next((r for r in self.artifact_rows() if r['report_id']==report_id and r['format']==format),None)
+        if row is None:row=next(r for r in self.reports() if r["id"] == report_id)
         path = self.local_path(row["relative_path"])
         if digest(path.read_bytes()) != row["sha256"]:
             raise ValueError("Report checksum mismatch")
         return path
 
-    def export_report(self, report_id, destination):
-        self.export_bytes(self.report_path(report_id).read_bytes(), destination)
+    def export_report(self, report_id, destination, format='pdf', overwrite=False):
+        if Path(destination).exists() and not overwrite:raise FileExistsError('Destination exists; confirm overwrite or choose a new name')
+        self.export_bytes(self.report_path(report_id,format).read_bytes(), destination)
 
     def export_bytes(self, data, destination):
         target = Path(destination).resolve()
@@ -401,7 +476,7 @@ class ProjectStore:
             finally:
                 connection.close()
             files = {"project.sqlite":snapshot.read_bytes(), "manifest.json":(self.root/"manifest.json").read_bytes()}
-            for row in self.attachments()+self.reports():
+            for row in self.managed_files():
                 files[row["relative_path"]] = self.local_path(row["relative_path"]).read_bytes()
             checksums = {name:digest(data) for name,data in files.items()}
             if sum(len(data) for data in files.values()) > MAX_ARCHIVE_BYTES:
@@ -473,7 +548,7 @@ class ProjectBackend:
             staging = Path(tempfile.mkdtemp(prefix=".pmetrics-restore-",dir=destination.parent))
             try:
                 for name, expected in hashes.items():
-                    if name not in ("manifest.json","project.sqlite") and not re.fullmatch(r"objects/sha256/[0-9a-f]{64}|reports/[0-9a-f-]{36}/setup\.pdf",name):
+                    if name not in ("manifest.json","project.sqlite") and not re.fullmatch(r"objects/sha256/[0-9a-f]{64}|reports/[0-9a-f-]{36}/(?:setup\.pdf|report\.(?:pdf|xlsx)|manifest\.json)",name):
                         raise ValueError("Unexpected managed backup path")
                     data = archive.read(name)
                     if digest(data) != expected:
@@ -488,7 +563,9 @@ class ProjectBackend:
                         raise ValueError("Backup database failed integrity check")
                     if connection.execute("PRAGMA user_version").fetchone()[0] > SCHEMA_VERSION:
                         raise ValueError("Backup database uses a newer schema")
-                    for table in ("attachments","reports"):
+                    tables=['attachments','reports']
+                    if connection.execute('PRAGMA user_version').fetchone()[0]>=4:tables.append('report_artifacts')
+                    for table in tables:
                         for relative, checksum in connection.execute(f"SELECT relative_path,sha256 FROM {table}"):
                             if relative not in hashes or hashes[relative] != checksum:
                                 raise ValueError("Backup omits or changes referenced evidence")

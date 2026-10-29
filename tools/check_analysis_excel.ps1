@@ -11,7 +11,7 @@ try {
     $chart = $sheet.ChartObjects().Item(1).Chart
     $reversed = $chart.Axes(2, 1).ReversePlotOrder
     $topLabels = $chart.Axes(1, 1).TickLabelPosition
-    if (-not $reversed -or $topLabels -ne -4127) { throw 'Analysis axes are not downward/top-labelled in Excel' }
+    if (-not $reversed -or $topLabels -ne -4134) { throw 'Analysis axes are not downward/top-labelled in Excel' }
     $direct = $book.Worksheets.Item('View 2')
     $idBefore = $direct.Range('B6').Value2
     $meanBefore = $direct.Range('D6').Value2

@@ -155,7 +155,7 @@ def export_analysis(snapshot,format,key='full'):
                     line={'color':s['color'],'width':1.5,'dash_type':'dash' if s['dash'] else 'solid'} if s['line'] else {'none':True}
                     chart.add_series({'name':s['label'],'categories':[ws.name,start,2,row-1,2],'values':[ws.name,start,3,row-1,3],
                                       'line':line,'marker':{'type':'circle','size':4,'border':{'color':s['color']},'fill':{'color':s['color']}},'smooth':False});count+=1
-            chart.set_title({'name':view['title']});chart.set_x_axis({'name':view['x_label'],'label_position':'high' if view['x_top'] else 'low','crossing':'min'})
+            chart.set_title({'name':view['title']});chart.set_x_axis({'name':view['x_label'],'label_position':'low' if view['y_down'] or not view['x_top'] else 'high','crossing':'min'})
             chart.set_y_axis({'name':view['y_label'],'reverse':view['y_down'],'crossing':'min' if view['x_top'] or not view['y_down'] else 'max'})
             chart.set_legend({'none':True});chart.set_size({'width':800,'height':460})
             if count:ws.insert_chart('I4',chart)

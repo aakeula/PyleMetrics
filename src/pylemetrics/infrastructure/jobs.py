@@ -36,6 +36,8 @@ def backup_snapshot(root,destination):
         try:
             source.backup(target,pages=128,sleep=.01)
             references=list(target.execute("SELECT relative_path,sha256 FROM attachments UNION SELECT relative_path,sha256 FROM reports"))
+            if target.execute('PRAGMA user_version').fetchone()[0]>=4:
+                references+=list(target.execute('SELECT relative_path,sha256 FROM report_artifacts'))
             if target.execute("SELECT COUNT(*) FROM operations").fetchone()[0]:raise ValueError("Pending staged operations: retry backup after recovery")
         finally:target.close();source.close()
         files={"project.sqlite":db_path.read_bytes(),"manifest.json":(root/"manifest.json").read_bytes()}
