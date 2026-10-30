@@ -24,7 +24,7 @@ Source and build recipes are version controlled; generated projects, reports, lo
 
 ## Final actual verification — 30 October 2026
 
-Code/build commit: `ac0b7f5850458f15ea42b3cea2fe333b5f614bef`. The fresh build manifest records `dirty:false`, exact source hashes, locked dependencies and Python version. Final handover changes following that commit are documentation/evidence only; application code and build recipes match the bundle. No old build/work directory was reused. Build command:
+Initial preview code/build commit: `ac0b7f5850458f15ea42b3cea2fe333b5f614bef`. The offline guide layout was then corrected in the packaging helper. Final delivery build commit is `37a87e1332b5594164316b142f7eb2495fdb3be1`, with identical application code and a clean manifest (`dirty:false`). Final handover changes following the final build commit are documentation/evidence only. Both manifests retain exact source/dependency hashes and Python version. No old build/work directory was reused. Initial build command:
 
 ```powershell
 .\packaging\windows\build.ps1 -RunId stage10-preview -Iscc output/stage10-tools/compiler/ISCC.exe
@@ -51,5 +51,21 @@ Deliverable directory: `dist/0.10.0/stage10-preview/` (ignored):
 Launch portable: `& '.\dist\0.10.0\stage10-preview\bundle\PyleMetrics\PyleMetrics.exe'`. Installed default: `& "$env:LOCALAPPDATA\Programs\PyleMetrics Preview\PyleMetrics.exe"` after running the installer. Source launch: `.venv\Scripts\python.exe -m pylemetrics`. [Quick start](../../release/quick_start.md) and [exact clean-machine drill](../../release/clean_windows_qualification.md) accompany the bundle. The final source evidence summary is [release_evidence.json](../../release/release_evidence.json); its original local evidence-file hashes preserve traceability without committing logs/projects/installers.
 
 Readiness is development preview. Clean/offline supported Windows, cross-version upgrade on a clean machine, physical timing/recovery, distribution rights/signing and independent engineering review remain gates. The installer has no automatic update or forced application-close behavior. No tag, release, merge or visibility change is authorized or performed.
+
+## Final delivery build
+
+`build.ps1 -RunId stage10-final -Iscc output/stage10-tools/compiler/ISCC.exe` produced a second completely fresh bundle/installer after fixing offline guide links. The preserved `Docs` folders and bundle README passed **71 relative Markdown/JSON link checks**. Final source/frozen correspondence again passed62 modules, startup code and theme. All**1002** inventoried bundle files and all portable ZIP members matched checksums. Final ten frozen workflows passed at `output/frozen-audit-ifn0zmui` (`output/stage10-final-frozen.log`). The149-test application source is unchanged; final documentation-link and installer-contract checks also passed.
+
+Actual final installer checks repeated successfully in fresh `output/stage10-final-installed`: portable0.9 upgrade, same-version reinstall, every installed file hash, managed-project refusal(exit7), running-app install/uninstall refusal(exit1), installed real awake alarm, all three full-duration profiles, paired report workflow and actual uninstall. External and nested full synthetic projects remained byte-for-byte unchanged. Registration/shortcut cleanup was verified on the earlier identical recipe; final uninstaller also removed the program EXE and retained data. Final awake run5.125s: overdue detected16ms late, Qt pre-alert/due dispatch at2.094/3.094s. This remains a development-workstation observation, not clean/offline or audible-field qualification. Final profile exports independently reopened successfully against their own immutable snapshots.
+
+Use **`dist/0.10.0/stage10-final/`** for handover; the earlier preview remains preserved as qualification evidence:
+
+| Final deliverable | Bytes / SHA256 |
+|---|---|
+| `PyleMetrics-0.10.0-windows-x64-setup.exe` |52,619,978 / `ECBC9C1E3ED233538DC659AD7CBB14A2371C7D6CAEAF6BF459AD4BC978554AE7`|
+| `PyleMetrics-0.10.0-windows-x64.zip` |79,526,138 / `63788D4E2343EECEFBE3BB9EB02D66C2F22E0AE7BBB18E46BEC8323D6320A328`|
+| `bundle/PyleMetrics/PyleMetrics.exe` | SHA256 `77219DDEC895D6E449D70324CC1A4C0E6809E8A5E870B6B80CA04442FE8C4320` |
+
+Portable launch: `& '.\dist\0.10.0\stage10-final\bundle\PyleMetrics\PyleMetrics.exe'`. The default installed launch command above applies after running the final installer. The isolated test installation was uninstalled. `SHA256SUMS.txt` and the bundle manifests/notices accompany the actual files. Bundled documentation reflects the clean build commit; this later source handover record and final evidence summary add the completed delivery-run results without altering the executable or recipes.
 
 Branch: `codex/prompt-10-qualification`. Confirmed origin `https://github.com/aakeula/PyleMetrics.git`, freshly verified private with push access. Final documentation commit and exact verified remote ref are recorded in Git and the completion response; source/build commit above remains fixed. No GeoPy.lePRO files or confidential originals were read/copied/modified in this stage.
