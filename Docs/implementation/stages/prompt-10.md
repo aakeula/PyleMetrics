@@ -1,0 +1,25 @@
+# Stage 10 — qualification and handover
+
+Version0.10.0 development preview, schema5. Scope: [Prompt10](../PyleMetrics_Codex_Build_Prompts.md). [Release notes](../../release/release_notes.md), [quick start](../../release/quick_start.md), [timing/recovery](../../release/field_timing_recovery.md), [profile/method register](../../release/profile_method_register.md), [clean Windows reproduction](../../release/clean_windows_qualification.md).
+
+The Stage9 native startup diagnostic ran first at `output/stage10-baseline`. Existing source, all four planning documents and previous stage records were audited. Earlier stage completion is restricted to the actually implemented/tested scope; outstanding product and qualification gaps are not silently promoted to passes.
+
+| Earlier stage | Actual implementation inspected / current regression evidence | Remaining restriction |
+|---|---|---|
+|1|PySide shell/routes, locked dependencies, resources, layer check, export spike|Clean-machine deployment distinct from developer freeze; license/signing review|
+|2|Managed SQLite schema/migrations, writer lock, objects/staging, forms, activity/report register, manual backup/restore|Periodic automatic backup incomplete; hardware failure not certified|
+|3|Versioned protocols, gaps/checkpoints/alignment, maximum confirmation, physical reducer, turnaround, FakeClock|Licensed clause conformity/adoption review outstanding; editable future live-stage amendments incomplete|
+|4|Durable events/capture/corrections, separate times/load/calibration, exclusion policy, interrupted recovery, bounded awake request|No pump control; unsaved crash recovery and dedicated persistence worker incomplete; forced sleep field drill outstanding|
+|5|CSV/XLSX mapping, synthetic source adapters, flags, provenance, transactions, amendments, excluded exports|Originals stay private; no automatic date/identity/unit repair|
+|6|Chronological cycles, repeated loads, explicit direct composite, source navigation, immutable analysis|No smoothed curve or virgin-loading claim; arbitrary million-point interactive charts not qualified|
+|7|Configured criteria, separate outcomes, deterministic comments, local review/issue|Independent engineering review absent; tangent unavailable; no automatic capacity|
+|8|One-snapshot PDF/XLSX, native charts/cache tables, preview/actions, central register, issued revisions|Prior Excel evidence applies to tested version only; external edits cannot amend snapshots|
+|9|Journal/index/paging/lazy UI, native QTest operator tasks, actual/injected faults, declared full-workload timings|Cold verification3.70s and backup capture526.63ms retained; actual DPI transition/keypad/screen-reader/power-cut/disk-full outstanding|
+
+Full-duration source-service run `output/stage10-profiles`: Arowojobe18 stages/76 observations/65,760 simulated seconds; CHARVET13/85/43,511; labelled five-minute-unloading user variant13/63/28,511. These include actual SQLite commits, explicit physical-event records generated synthetically, calibrated load/precision checks, original-cutoff correction preservation, chronological/direct analysis, diameter criterion with no automatic performance pass/capacity, checked/issued local review, field/complete PDF+XLSX, regeneration preserving issued bytes, attachment, reopen and consistent backup/restore. Arowojobe180-second turnaround has no deviation; CHARVET variants deliberately181 seconds retain procedural deviation only. Seven-minute inter-cycle rest is separately chosen synthetic configuration. Clock-aligned slots resolve at actual synthetic target anchors. Long holds use FakeClock, never real field attendance.
+
+Separate real awake run `output/stage10-awake`:5.109s elapsed, overdue detected31ms late; actual Qt beep dispatch at2.110s pre-alert and3.110s due after anchor. Speaker audibility, forced sleep/resume and multi-hour attended field test remain UNPERFORMED. No Windows clock/power settings were changed.
+
+Final regression, fresh build/installer, installed smoke, visual QA and deliverable hashes are recorded below after execution. Source and build recipes are version controlled; generated projects, reports, logs, tools and installers remain ignored. Installer compiler is official Inno Setup6.7.4, Authenticode valid publisher Pyrsys B.V., downloaded SHA256 `A549929319F9120716677C685535CA4671E4B937B5FDC87E2585F32D8EB30E8C`. Compiler extracted in portable mode under `output/stage10-tools`, not globally installed. Recipe sources: [AppMutex](https://jrsoftware.org/ishelp/topic_setup_appmutex.htm), [per-user installation](https://jrsoftware.org/ishelp/topic_setup_privilegesrequired.htm), [official compiler](https://jrsoftware.org/isdl.php).
+
+Readiness is development preview. Clean/offline supported Windows, cross-version upgrade on a clean machine, physical timing/recovery, distribution rights/signing and independent engineering review remain gates. The installer has no automatic update or forced application-close behavior. No tag, release, merge or visibility change is authorized or performed.

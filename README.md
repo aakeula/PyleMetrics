@@ -1,6 +1,8 @@
 # PyleMetrics
 
-Stage 9 development preview (0.9.0): a native offline Windows desktop workspace with managed projects, protocols, live capture, historical import, traceable curves, configured criteria/review and paired printable PDF/XLSX reports. Operator hardening adds paged histories, accessible form labels, keypad saves, a calendar planning time control, high contrast, compact durable event storage and streamed backup/restore. No universal acceptance limits or exact capacity model is supplied. Production field qualification remains deferred. Diagnostics are clearly synthetic.
+Stage 10 development preview (0.10.0): a native offline Windows desktop workspace with managed projects, protocols, live capture, historical import, traceable curves, configured criteria/review and immutable PDF/XLSX reports. Versioned Windows bundle/installer recipes, full-duration synthetic workflows and a separate real awake-clock probe support qualification. Clean-machine, physical field and independent engineering gates remain outstanding. No universal acceptance limits or exact capacity model is supplied.
+
+[Install/quick start](Docs/release/quick_start.md) · [Release notes/scope](Docs/release/release_notes.md) · [Timing/recovery](Docs/release/field_timing_recovery.md) · [Profiles/method validation](Docs/release/profile_method_register.md) · [Clean Windows reproduction](Docs/release/clean_windows_qualification.md) · [Stage 10 actual evidence](Docs/implementation/stages/prompt-10.md).
 
 Stage 9: [Operator guide](Docs/user/stage9_operator_guide.md) · [Limitations](Docs/user/limitations.md) · [Acceptance matrix](Docs/implementation/acceptance_matrix.md) · [Verification record](Docs/implementation/stages/prompt-9.md).
 
@@ -21,7 +23,7 @@ cd C:\Users\My_PC\Documents\ChatGPT\PyleMetrics
 .venv\Scripts\python.exe -m pylemetrics
 ```
 
-After building, run `dist\PyleMetrics\PyleMetrics.exe`. Keep the entire PyleMetrics folder together, including `_internal`; the executable alone is insufficient.
+Installed default launch: `& "$env:LOCALAPPDATA\Programs\PyleMetrics Preview\PyleMetrics.exe"`. After building, use the printed `dist\0.10.0\<RunId>\bundle\PyleMetrics\PyleMetrics.exe`. Keep the entire PyleMetrics folder together, including `_internal`; the executable alone is insufficient.
 
 ## Recreate the development environment
 
@@ -44,15 +46,17 @@ The lock contains exact tested Windows runtime, build and test dependencies with
 .venv\Scripts\python.exe -m pylemetrics --smoke output/ui
 .venv\Scripts\python.exe -m pylemetrics --spike output/spike
 .\tools\check_excel.ps1
-.\packaging\windows\build.ps1
-.\tools\check_frozen.ps1
+.\packaging\windows\build.ps1 -RunId my-new-build -Iscc 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+.venv\Scripts\python.exe tools/check_frozen.py --exe dist/0.10.0/my-new-build/bundle/PyleMetrics/PyleMetrics.exe
+.venv\Scripts\python.exe -m pylemetrics --qualification-smoke output/my-new-profiles
+.venv\Scripts\python.exe -m pylemetrics --alarm-smoke output/my-new-awake-check
 ```
 
 `--smoke` checks all routes at three sizes and captures screenshots, including the scrolled live-screen content. Frozen verification uses a fresh `output/frozen-audit-*` directory for every run and prints its path, so stale outputs cannot pass a check. `--spike` proves NumPy, ReportLab and XlsxWriter with a fixed synthetic snapshot. It writes PDF and XLSX, an editable native scatter chart and an AVERAGE formula with explicit 0.240 cached value. Reopening with openpyxl validates formula/cached value, chart ranges and chronological point order. Excel edits do not change app state. Excel is optional for the app/export; the developer COM check needs installed Excel and an interactive user session. The CLI spike is a packaging diagnostic, not an activity report or issued record.
 
 [Planning specification](Docs/Product/PyleMetrics_PRD.md) · [Architecture](Docs/architecture/PyleMetrics_Architecture.md) · [Build prompts](Docs/implementation/PyleMetrics_Codex_Build_Prompts.md) · [Stage verification](Docs/implementation/stages/prompt-1.md)
 
-Generated samples, screenshots and bundles remain in ignored `output/`, `build/`, `dist/`. No installer or clean-machine qualification is claimed. Historical import, analysis and assessment never start live clocks or invent physical events. Prompt 8 adds complete printable report templates.
+Generated samples, screenshots, installers and bundles remain in ignored `output/`, `build/`, `dist/`. Development-machine installer evidence is distinct from outstanding clean-machine qualification. Historical import, analysis and assessment never start live clocks or invent physical events. Windows CI is manual (`workflow_dispatch`), read-only to repository contents, retains only whitelisted synthetic evidence by commit and does not publish installers/releases.
 
 [Prompt 1 completion audit](Docs/implementation/stages/prompt-1-audit.md) records the corrections, fresh-environment and keyboard checks, and remaining qualification limits.
 

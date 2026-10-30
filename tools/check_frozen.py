@@ -4,10 +4,14 @@ from pathlib import Path
 import sys
 import tempfile
 
+import argparse
+parser=argparse.ArgumentParser()
+parser.add_argument('--exe',type=Path)
+args=parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 from verify_frozen_source import verify
-verify(root)
-exe = root/'dist/PyleMetrics/PyleMetrics.exe'
+exe = (args.exe or root/'dist/PyleMetrics/PyleMetrics.exe').resolve()
+verify(root,exe)
 output_root = root/'output'
 output_root.mkdir(exist_ok=True)
 # Each run uses a fresh directory and a working directory outside the source tree.

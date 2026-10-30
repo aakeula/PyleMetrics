@@ -13,5 +13,6 @@ a = Analysis([str(root / 'packaging/windows/entry.py')], pathex=[str(root / 'src
 # Windows ICU ABI. Windows 11 supplies the unsuffixed system ICU functions.
 a.binaries = [item for item in a.binaries if Path(item[0]).name.lower() not in {'icuuc.dll', 'icuin.dll', 'icudt.dll'}]
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='PyleMetrics', console=False)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='PyleMetrics', console=False,
+          version=str(root/'packaging/windows/version_info.txt'))
 coll = COLLECT(exe, a.binaries, a.datas, name='PyleMetrics')

@@ -237,7 +237,7 @@ class ProjectStore:
             for name in ("objects/sha256", "reports", "staging", "backups"):
                 (staging/name).mkdir(parents=True, exist_ok=True)
             atomic_write(staging/"manifest.json", encode({"format":"pylemetrics", "schema_version":SCHEMA_VERSION,
-                         "project_id":str(uuid4()), "created_at":now(), "app_version":"0.9.0"}).encode())
+                         "project_id":str(uuid4()), "created_at":now(), "app_version":"0.10.0"}).encode())
             # Windows rename refuses an existing destination. No existing project is overwritten.
             publish_directory(staging, root)
         except Exception:
