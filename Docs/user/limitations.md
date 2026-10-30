@@ -1,8 +1,8 @@
 # Development-preview limitations
 
-Version 0.9.0 is not a production or independently engineering-validated release. See the [acceptance matrix](../implementation/acceptance_matrix.md) and [Stage 9 evidence](../implementation/stages/prompt-9.md).
+Version 0.10.0 is not a production or independently engineering-validated release. See the [acceptance matrix](../implementation/acceptance_matrix.md), [Stage 10 evidence](../implementation/stages/prompt-10.md) and [release scope](../release/release_notes.md).
 
-- No clean-machine/offline installer, signing, upgrade/uninstall qualification or independent standards/engineering approval is claimed. Stage 10 remains the release gate. No universal criteria or automatic remedial design is supplied.
+- The versioned installer/bundle is exercised on the development workstation separately from clean/offline supported Windows, previous-version upgrade/uninstall and signing, which remain release gates. No independent standards/engineering approval, universal criteria or automatic remedial design is supplied. Actual selected Qt/PDF redistribution rights require review; retained notices alone do not establish entitlement.
 - Physical loading, pressure and gauges are manually observed and entered. No pump/equipment control, instrument acquisition, invented readings or alarms while closed. Operator reactions and measurement times are not established by countdown resolution.
 - FakeClock and native Qt input tests cover timing/recovery and keypad semantics. They do not prove physical keyboard hardware, real multi-hour attendance, forced sleep/resume, power-cut durability, storage failure electronics, every screen reader or every DPI transition. Actual Windows denied replacement and abrupt child-process exit checks are distinct from injected disk-full/worker failures.
 - Draft form text is retained after a reported failed save, but an unsaved draft is not committed evidence and is not guaranteed recoverable after process termination. Save explicitly; verify confirmation. Recovery retains the previous committed data. Unexpected loss of a trustworthy clock session keeps elapsed/deadline estimates uncertain.

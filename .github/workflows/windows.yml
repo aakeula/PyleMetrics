@@ -1,0 +1,57 @@
+name: Windows synthetic qualification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.14'
+          architecture: x64
+      - name: Locked environment
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv/Scripts/python.exe -m pip install --require-hashes -r requirements.lock
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv/Scripts/python.exe -m pip install --no-deps --no-build-isolation -e .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Synthetic checks
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force output/ci | Out-Null
+          git rev-parse HEAD | Set-Content output/ci/COMMIT.txt
+          .venv/Scripts/python.exe tools/check_boundaries.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv/Scripts/python.exe -m pytest --basetemp output/ci/tests --junitxml output/ci/results.xml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv/Scripts/python.exe -m pylemetrics --qualification-smoke output/ci/profiles
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Frozen bundle (no signing or publication)
+        shell: pwsh
+        run: |
+          .venv/Scripts/python.exe -m PyInstaller --clean --noconfirm --distpath dist/ci/bundle --workpath build/ci packaging/windows/pylemetrics.spec
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv/Scripts/python.exe tools/release_manifest.py prepare dist/ci/bundle/PyleMetrics
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv/Scripts/python.exe tools/check_frozen.py --exe dist/ci/bundle/PyleMetrics/PyleMetrics.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv/Scripts/python.exe tools/release_manifest.py seal dist/ci/bundle/PyleMetrics
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Retain only permitted evidence by exact commit
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-evidence-${{ github.sha }}
+          retention-days: 14
+          path: |
+            output/ci/COMMIT.txt
+            output/ci/results.xml
+            output/ci/profiles/result.json
+            dist/ci/bundle/PyleMetrics/BUILD-MANIFEST.json
+            dist/ci/bundle/PyleMetrics/BUNDLE-SHA256.json

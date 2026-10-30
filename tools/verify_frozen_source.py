@@ -8,8 +8,8 @@ def signature(code):
     return (code.co_code,tuple(signature(c) for c in code.co_consts),code.co_names,code.co_varnames,
             code.co_freevars,code.co_cellvars,code.co_flags,code.co_argcount,code.co_posonlyargcount,code.co_kwonlyargcount)
 
-def verify(root):
-    archive=CArchiveReader(str(root/'dist/PyleMetrics/PyleMetrics.exe'))
+def verify(root, exe=None):
+    archive=CArchiveReader(str(exe or root/'dist/PyleMetrics/PyleMetrics.exe'))
     pyz=archive.open_embedded_archive('PYZ.pyz')
     count=0
     for path in (root/'src/pylemetrics').rglob('*.py'):

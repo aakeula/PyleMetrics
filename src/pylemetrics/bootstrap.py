@@ -9,7 +9,11 @@ def cli_main():
     return main()
 
 def main():
-    parser = argparse.ArgumentParser(description="PyleMetrics stage 9 development preview")
+    from pylemetrics.infrastructure.install_guard import hold_install_guard
+    hold_install_guard()
+    parser = argparse.ArgumentParser(description="PyleMetrics stage 10 development preview")
+    parser.add_argument('--qualification-smoke',type=Path,help='Run three full-duration SYNTHETIC FakeClock profile workflows in a NEW folder')
+    parser.add_argument('--alarm-smoke',type=Path,help='Observe a short real awake countdown and Qt sound dispatch in a NEW folder')
     parser.add_argument('--operator-smoke',type=Path,help='Create NEW synthetic native operator audit evidence and exit')
     parser.add_argument("--spike", type=Path, help="Write synthetic PDF/XLSX packaging samples and exit")
     parser.add_argument("--smoke", type=Path, help="Capture UI at multiple sizes and exit")
@@ -21,6 +25,20 @@ def main():
     parser.add_argument('--assessment-smoke',type=Path,help='Create a NEW synthetic criteria/review diagnostic directory and exit')
     parser.add_argument('--report-smoke',type=Path,help='Create NEW paired field/complete report diagnostics and exit')
     args = parser.parse_args()
+    if args.qualification_smoke:
+        from pylemetrics.infrastructure.qualification import qualify
+        from pylemetrics.infrastructure.project_store import ProjectBackend
+        from pylemetrics.infrastructure.setup_pdf import render_setup_pdf
+        from pylemetrics.application.projects import ProjectService
+        from pylemetrics.application.analysis import AnalysisService
+        from pylemetrics.application.assessments import AssessmentService
+        from pylemetrics.infrastructure.analysis_exports import export_analysis
+        service=ProjectService(ProjectBackend(args.qualification_smoke.resolve().parent/'qualification-recent.json'),render_setup_pdf)
+        service.analysis=AnalysisService(service,export_analysis)
+        service.assessments=AssessmentService(service)
+        try:qualify(service,args.qualification_smoke)
+        finally:service.close()
+        return 0
     if args.spike:
         from pylemetrics.infrastructure.exports import export_spike
         export_spike(args.spike)
@@ -55,6 +73,7 @@ def main():
     if args.assessment_smoke:settings=args.assessment_smoke.resolve().parent/'stage7-smoke-recent.json'
     if args.report_smoke:settings=args.report_smoke.resolve().parent/'stage8-smoke-recent.json'
     if args.operator_smoke:settings=args.operator_smoke.resolve().parent/'stage9-smoke-recent.json'
+    if args.alarm_smoke:settings=args.alarm_smoke.resolve().parent/'alarm-smoke-recent.json'
     service = ProjectService(ProjectBackend(settings), render_setup_pdf, SystemClock())
     service.jobs=Jobs()
     service.live=LiveService(service,service.clock,SleepLease())
@@ -67,6 +86,10 @@ def main():
     from pylemetrics.infrastructure.display import high_contrast_enabled
     window.high_contrast_action.setChecked(high_contrast_enabled())
     window.show()
+    if args.alarm_smoke:
+        from pylemetrics.presentation.alarm_smoke import alarm_smoke
+        alarm_smoke(app,window,service,args.alarm_smoke)
+        return 0
     if args.operator_smoke:
         from pylemetrics.presentation.operator_smoke import operator_smoke
         operator_smoke(app,window,service,args.operator_smoke)

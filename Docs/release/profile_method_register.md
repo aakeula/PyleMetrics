@@ -1,0 +1,18 @@
+# Standard, profile and method register
+
+| Entry / version | Implemented scope | Validation / adoption status |
+|---|---|---|
+| BS-family reference labels | Source review mentions BS8004:2015; catalog context includes BS8004:2015+A1:2020 and BS EN ISO22477-1:2018 | Catalog/source context only. Licensed clause mapping and project adoption/reviewer approval outstanding. No conformity claim |
+| ASTM-family reference label | CHARVET source context and ASTM D1143/D1143M catalog family | No observed source duration is asserted to be a mandatory ASTM hold; adopted edition/clauses must be supplied/reviewed |
+| Protocol format 1 / Arowojobe source-derived | Initial zero 10 min; intermediate loading 30; peaks 360; short unloading 10; zero recovery 60. Gaps accumulate, rest separately chosen | Full-duration synthetic execution and boundary regressions. Source compatibility, not standards approval |
+| Protocol format 1 / CHARVET custom future plan | Clock-aligned 10-minute observations, provisional 60-minute loading/peak/unloading/recovery planning holds, explicitly confirmed | Observed 59-minute spans/overnight peak remain source evidence. Future durations are custom and editable, not normative |
+| CHARVET five-minute unloading user variant | Short unloading 10 min, observations immediate/5/10; zero recovery 60 min, elapsed0/5/15/30/60 | Labelled departure from source alignment. Full-duration synthetic execution; no invented standard requirement |
+| Measurement method | Decimal units/calibration, direction, absolute or zero-referenced movements, baselines, mean/spread/change/residual/rate | Pure numerical regression, full precision and raw lineage retained. Missing channels are not zero; reduced mean needs recorded policy. Field-instrument independent validation outstanding |
+| Analysis method | Chronological full cycles; explicit loading-only composite; later repeated200 kN endpoint; source IDs and reviewed overrides; actual-load default | Synthetic known cases and native chart/table agreement. No virgin-loading or smoothed-curve claim |
+| Assessment method 1 | Configured SWL/stage/max-load/residual/recovery/creep limits; diameter fraction measured crossing/bracket; deterministic narratives | Numerical/evidence regression and local review workflow only; independent engineering validation outstanding. No built-in universal limits, automatic remedial design or online AI |
+| Tangent/disproportionate response | Unavailable | Selection, fitting diagnostics and applicability not independently verified; basic comments remain available |
+| Reporting snapshot | Field/complete/activity PDF+XLSX from one immutable acquisition cutoff, native XY tables/charts and formula caches | Automated reopen and prior native Excel/print observations; Excel edits/recalculation are external, cannot mutate issued evidence |
+
+The synthetic450 mm/38.10 mm case does not reach the45 mm diameter threshold. It neither passes the test nor establishes an ultimate failure load. Maximum applied load remains distinct from ultimate capacity. Source report classifications and analyst text remain separate from numerical results and independent validation.
+
+Source discrepancies retained: P110/P38 identity, ULT500/header300, field/chart mismatch, pressure/calibration direction/units, missing dates/Excel rollover, CHARVET B103 AM/PM and rounded/exact differential. Committed fixtures are synthetic equivalents; confidential originals never enter CI/artifacts. See [source review](../references/PyleMetrics_Source_Review.md) and [assessment specification](../engineering/methods/assessment-1.md).

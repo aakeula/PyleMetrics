@@ -1,6 +1,6 @@
 # Third-party notices (development preview)
 
-PyleMetrics bundles third-party code. Full upstream terms apply. This is not a replacement for their licence texts; retain upstream licences and notices in any redistributed bundle. No signed installer or public distribution is performed at stage 1.
+PyleMetrics bundles third-party code. Full upstream terms apply. This is not a replacement for their licence texts; retain upstream licences and notices in any redistributed bundle. Stage 10 collects actual installed distribution licence files and Python's runtime licence in `licenses`, retaining native NumPy notices. The locally installed Qt wheels include `LicenseRef-Qt-Commercial.txt`; this generic table does not grant rights under LGPL or establish a commercial entitlement for those binaries. Confirm the selected Qt/PDF distribution rights before external redistribution. The development installer is unsigned; no public distribution is performed.
 
 | Component | Licence / source |
 |---|---|
