@@ -1,0 +1,244 @@
+{
+  "version": "0.10.0",
+  "scope": "development preview",
+  "application_source_commit": "ac0b7f5850458f15ea42b3cea2fe333b5f614bef",
+  "baseline_qualification_build": "stage10-preview",
+  "regressions": {
+    "passed": 149,
+    "skipped": 0,
+    "seconds": 253.61
+  },
+  "profiles": [
+    {
+      "profile": "Arowojobe",
+      "stages": 18,
+      "observations": 76,
+      "simulated_seconds": 65760.0,
+      "physical_attendance": false,
+      "events": 117,
+      "reports": 3,
+      "backup_restore": "passed",
+      "full_report_sha256": "30812a7b47a6beee742cd2374747e39ac825683f0cff83c227fc0f8431054564",
+      "configured_performance": "not_evaluated",
+      "deviations": []
+    },
+    {
+      "profile": "CHARVET",
+      "stages": 13,
+      "observations": 85,
+      "simulated_seconds": 43511.0,
+      "physical_attendance": false,
+      "events": 114,
+      "reports": 3,
+      "backup_restore": "passed",
+      "full_report_sha256": "57b08549bd60e6d413bafdc89cf7c6e6ab93c29491a9bf6963ab81ae4f5977e3",
+      "configured_performance": "not_evaluated",
+      "deviations": [
+        "Turnaround 181 s exceeded configured 180 s in cycle 1 (events 86094b36-acdb-4d94-a492-d36b88e540e5 -> 914cb87e-a781-40be-9803-96a0c3af1711). Procedural deviation, not geotechnical failure."
+      ]
+    },
+    {
+      "profile": "CHARVET five-minute unloading user variant",
+      "stages": 13,
+      "observations": 63,
+      "simulated_seconds": 28511.0,
+      "physical_attendance": false,
+      "events": 92,
+      "reports": 3,
+      "backup_restore": "passed",
+      "full_report_sha256": "e21252bb7856c56fa70c82214d0ebd6faa85c31ea09b82343ef1eea92b4ba1b1",
+      "configured_performance": "not_evaluated",
+      "deviations": [
+        "Turnaround 181 s exceeded configured 180 s in cycle 1 (events 9cc67f76-d277-415d-a7e5-1ac8aabd3627 -> 79ab6845-d3da-4c8b-a0e2-2c37e5876107). Procedural deviation, not geotechnical failure."
+      ]
+    }
+  ],
+  "source_awake": {
+    "clock": "SystemClock (real awake time)",
+    "duration_seconds": 5.10899999999674,
+    "overdue_detection_lateness_seconds": 0.031000000002677552,
+    "qt_beep_dispatch_seconds_from_anchor": [
+      2.110000000000582,
+      3.110000000000582
+    ],
+    "physical_sound_audibility": "unperformed",
+    "multi_hour_attendance": "unperformed",
+    "sleep_resume": "unperformed"
+  },
+  "installed_awake": {
+    "clock": "SystemClock (real awake time)",
+    "duration_seconds": 5.109000000011292,
+    "overdue_detection_lateness_seconds": 0.01600000000325963,
+    "qt_beep_dispatch_seconds_from_anchor": [
+      2.0160000000032596,
+      3.0160000000032596
+    ],
+    "physical_sound_audibility": "unperformed",
+    "multi_hour_attendance": "unperformed",
+    "sleep_resume": "unperformed"
+  },
+  "installation": {
+    "environment": "development workstation, online; not clean-machine qualification",
+    "baseline": "Stage9 portable 0.9.0 (no prior installer existed)",
+    "portable_upgrade": "passed",
+    "same_version_reinstall": "passed",
+    "managed_destination_refusal": 7,
+    "running_install_refusal": 1,
+    "running_uninstall_refusal": 1,
+    "installed_diagnostics": [
+      "real awake alarm",
+      "three full-duration FakeClock profiles",
+      "paired reports"
+    ],
+    "installed_bundle_hashes": "passed",
+    "uninstall": "passed",
+    "external_and_nested_projects_retained": "passed",
+    "installer_sha256": "1ffa20256bba8563b9d49a3dbdbdc68fa4e4226c2ed71cc19bd0d1e2c54b4535",
+    "exe_sha256": "8ac7e12923b16069b7ce791d6a62148ce78595353b6d87f278037bb6a83fc6c2"
+  },
+  "post_upgrade": {
+    "prior_app_version": "0.9.0",
+    "current_app_version": "0.10.0",
+    "preserved_issued_reports": 2,
+    "correction_reopen_restore": "passed",
+    "original_baseline_preserved": true
+  },
+  "exports": [
+    {
+      "profile": 1,
+      "template": "field",
+      "pages": 12,
+      "observations": 77,
+      "sheets": [
+        "Field Record",
+        "Gauge Record",
+        "Timing & Lineage",
+        "Results",
+        "Protocol & Audit",
+        "Source Records",
+        "Load-Settlement",
+        "Direct Loading"
+      ],
+      "pdf_sha256": "99f6b3ac9f9ea99f6d94c718945689d427e4acbca32302575af0481b6b80a599",
+      "xlsx_sha256": "7dabb79cc4fbff435e497440055986fdb28de8c0e83abb454afa179fb1616e6c",
+      "status": "passed"
+    },
+    {
+      "profile": 1,
+      "template": "complete",
+      "pages": 37,
+      "observations": 77,
+      "sheets": [
+        "Field Record",
+        "Gauge Record",
+        "Timing & Lineage",
+        "Results",
+        "Protocol & Audit",
+        "Source Records",
+        "Load-Settlement",
+        "Direct Loading"
+      ],
+      "pdf_sha256": "30812a7b47a6beee742cd2374747e39ac825683f0cff83c227fc0f8431054564",
+      "xlsx_sha256": "6f1a10acaaf0fb4812fb64471173a0fa610a11186aff0d5995cdc88205587f4f",
+      "status": "passed"
+    },
+    {
+      "profile": 2,
+      "template": "field",
+      "pages": 12,
+      "observations": 86,
+      "sheets": [
+        "Field Record",
+        "Gauge Record",
+        "Timing & Lineage",
+        "Results",
+        "Protocol & Audit",
+        "Source Records",
+        "Load-Settlement",
+        "Direct Loading"
+      ],
+      "pdf_sha256": "164cc4186c403fd0d503039d8dd72dcb30cc84c7526f87f301c2f04df7e02d15",
+      "xlsx_sha256": "32c2001a636e638837b220bd476cf2a02a837d5406d369d9112e32295feb8d57",
+      "status": "passed"
+    },
+    {
+      "profile": 2,
+      "template": "complete",
+      "pages": 39,
+      "observations": 86,
+      "sheets": [
+        "Field Record",
+        "Gauge Record",
+        "Timing & Lineage",
+        "Results",
+        "Protocol & Audit",
+        "Source Records",
+        "Load-Settlement",
+        "Direct Loading"
+      ],
+      "pdf_sha256": "57b08549bd60e6d413bafdc89cf7c6e6ab93c29491a9bf6963ab81ae4f5977e3",
+      "xlsx_sha256": "b49b33812649d026d3e56cea30a30da3b4bc2babd7d9554c547e78679cec95e9",
+      "status": "passed"
+    },
+    {
+      "profile": 3,
+      "template": "field",
+      "pages": 10,
+      "observations": 64,
+      "sheets": [
+        "Field Record",
+        "Gauge Record",
+        "Timing & Lineage",
+        "Results",
+        "Protocol & Audit",
+        "Source Records",
+        "Load-Settlement",
+        "Direct Loading"
+      ],
+      "pdf_sha256": "e4b1c6790f6352cd151d665e8b73dbbb2687aceda5e5f5bcfd0b6dc5dd16bb6e",
+      "xlsx_sha256": "46f7d4e787cc1e4c58dd25609a3941ab650f00f77529ee3295a027e4c545ee69",
+      "status": "passed"
+    },
+    {
+      "profile": 3,
+      "template": "complete",
+      "pages": 34,
+      "observations": 64,
+      "sheets": [
+        "Field Record",
+        "Gauge Record",
+        "Timing & Lineage",
+        "Results",
+        "Protocol & Audit",
+        "Source Records",
+        "Load-Settlement",
+        "Direct Loading"
+      ],
+      "pdf_sha256": "e21252bb7856c56fa70c82214d0ebd6faa85c31ea09b82343ef1eea92b4ba1b1",
+      "xlsx_sha256": "d1f37a934fe507c9e529749a667f6fd39b44752b843bdaf8997fb95c2af62595",
+      "status": "passed"
+    }
+  ],
+  "evidence_sha256": {
+    "output/stage10-tests.xml": "ba7f8787d9ba7951272b45754a1984cb8a1fc0ec9d7588e8ad3f029abf5bc028",
+    "output/stage10-tests.log": "01a921305ed513f8573aa828fb8ebc80e702c6525e96d90fd35599a78368bb70",
+    "output/stage10-profiles/result.json": "b1d148a811e03333a7eef18924341e2e99afd9f1a73937d44a2c2465eb4f7b7d",
+    "output/stage10-profiles/export-verification.json": "dfaa867c7bda16840968a60e17478c1a5b464fe8029b03c98c28b275cd82cc8b",
+    "output/stage10-awake/result.json": "aadc65b6cdd83ff13b204a4f2bda01b22b20ada02118de389cd2671773eb8a7b",
+    "output/stage10-frozen.log": "3709352ee3ef143857753c155343e2e181f131bafdcd87d070e41cab99ac44ef",
+    "output/stage10-installed/result.json": "e491d6bd52f35fb3d9180eb65a20b4d6e8d1954eaba22bbe84789619ae8412c7",
+    "output/stage10-installed/post-upgrade-result.json": "9ccad84609ab84ef8cee7b92e7a0ecebe07c70de37b6fb139b5fae75c00bd498",
+    "output/stage10-installed/profiles/export-verification.json": "24be21ad46905d6f7bf2ebaef4a586493b3a3ed4dfe1ab25fe20fff6b8df5a11",
+    "output/stage10-qa/excel-result.json": "dad3d40ad29d2c6c2f8f59a24b856264fea7dce25f906c491036b1126064ef95"
+  },
+  "outstanding": [
+    "Clean supported Windows11 x64 without developer tools",
+    "Offline installation/use",
+    "Cross-version installer upgrade on clean target",
+    "Physical audibility and attended long session",
+    "Forced sleep/resume and power loss",
+    "Independent engineering and project adoption review",
+    "Qt/PDF distribution rights and signing",
+    "Remote CI execution"
+  ]
+}
