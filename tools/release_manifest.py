@@ -47,8 +47,21 @@ def prepare(bundle):
                     source_sha256=sources, dependencies=versions, python=sys.version,
                     requirements_sha256=digest(ROOT / 'requirements.lock'))
     (bundle / 'BUILD-MANIFEST.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
-    for name in ('release_notes.md', 'quick_start.md', 'field_timing_recovery.md', 'clean_windows_qualification.md', 'profile_method_register.md'):
-        shutil.copy2(ROOT / 'Docs/release' / name, bundle / name)
+    # Preserve the actual document folders so offline Markdown links resolve.
+    # Only version-controlled text documentation is eligible; never source originals.
+    for name in files:
+        source = ROOT / name
+        if name.replace('\\', '/').startswith('Docs/') and source.suffix in ('.md', '.json'):
+            target = bundle / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+    (bundle / 'README.md').write_text(
+        '# PyleMetrics 0.10.0 development preview\n\n'
+        'Start PyleMetrics.exe. Keep this entire folder, including _internal.\n\n'
+        '[Quick start](Docs/release/quick_start.md) | '
+        '[Release notes](Docs/release/release_notes.md) | '
+        '[Timing and recovery](Docs/release/field_timing_recovery.md) | '
+        '[Clean Windows drill](Docs/release/clean_windows_qualification.md)\n', encoding='utf-8')
 
 def seal(bundle):
     (bundle / 'BUNDLE-SHA256.json').write_text(json.dumps(inventory(bundle), indent=2), encoding='utf-8')
